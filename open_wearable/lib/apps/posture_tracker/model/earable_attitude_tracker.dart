@@ -31,7 +31,7 @@ class EarableAttitudeTracker extends AttitudeTracker {
     SensorManager sensorManager,
     SensorConfigurationProvider sensorConfigurationProvider,
     this._isLeft,
-  ) : _sensorManager = sensorManager,
+  )   : _sensorManager = sensorManager,
         _sensorConfigurationProvider = sensorConfigurationProvider;
 
   void updateConnection(

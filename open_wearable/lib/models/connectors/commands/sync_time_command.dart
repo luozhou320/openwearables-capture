@@ -9,10 +9,20 @@ class SyncTimeCommand extends DeviceCommand {
   @override
   Future<Map<String, dynamic>> execute(List<CommandParam> params) async {
     final wearable = await getWearable(params);
-    await requireWearableCapability<TimeSynchronizable>(
+    final sync = requireWearableCapability<TimeSynchronizable>(
       wearable,
       action: name,
-    ).synchronizeTime();
-    return <String, dynamic>{'synchronized': true};
+    );
+    await sync.synchronizeTime();
+    final diagnostics = sync is TimeSyncDiagnostics
+        ? (sync as TimeSyncDiagnostics).lastTimeSyncMeasurement
+        : null;
+    return <String, dynamic>{
+      'synchronized': sync.isTimeSynchronized,
+      if (diagnostics != null) ...{
+        'offset_applied': diagnostics.offsetApplied,
+        'measurement': diagnostics.toJson(),
+      },
+    };
   }
 }

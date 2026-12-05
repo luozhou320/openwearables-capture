@@ -7,7 +7,7 @@ import 'local_recorder_models.dart';
 
 const String _storageKey = 'open_wearable.local_recorder.web_recordings.v1';
 
-Future<String?> pickRecordingDirectory() async {
+Future<String?> pickRecordingDirectory({String? recordingId}) async {
   final prefs = await SharedPreferences.getInstance();
   final folder = _createFolder(name: _recordingFolderName());
   final folders = _readFolders(prefs);

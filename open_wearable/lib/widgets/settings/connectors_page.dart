@@ -5,6 +5,7 @@ import 'package:open_wearable/models/connector_settings.dart';
 import 'package:open_wearable/models/network/device_ip_address.dart';
 import 'package:open_wearable/widgets/app_toast.dart';
 import 'package:open_wearable/widgets/connector_branding.dart';
+import 'package:open_wearable/widgets/settings/lan_preview_card.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -338,6 +339,8 @@ class _ConnectorsPageState extends State<ConnectorsPage> {
                                   ),
                         ),
                         const SizedBox(height: 10),
+                        const LanPreviewCard(),
+                        const SizedBox(height: 12),
                         _buildWebSocketConnectorCard(
                           context,
                           appliedSettings: appliedSettings,

@@ -12,6 +12,8 @@ This folder contains high-level documentation for the Flutter app in `open_weara
   - How the post upgrade "What's New" framwork works and how to customize it per release.
 - [Page Documentation](./pages/README.md)
   - Detailed page-by-page contracts: needs, behavior, and outputs.
+- [手机采集＋局域网只读预览](./lan-preview.zh-CN.md)
+  - Android-local HTTP/WebSocket preview, security, timestamps, usage, and validation boundaries.
 
 ## Suggested Reading Order
 

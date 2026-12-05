@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/view_models/sensor_data_provider.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/common/no_devices_prompt.dart';
@@ -110,10 +111,12 @@ class _SensorPageState extends State<SensorPage>
     return Consumer<WearablesProvider>(
       builder: (context, wearablesProvider, child) {
         final hasConnectedDevices = wearablesProvider.wearables.isNotEmpty;
-        final noDevicesPrompt = Center(
-          child: NoDevicesPrompt(
-            onScanPressed: () => context.push('/connect-devices'),
-          ),
+        final noDevicesPrompt = ListView(
+          children: [
+            NoDevicesPrompt(
+              onScanPressed: () => context.push('/connect-devices'),
+            ),
+          ],
         );
 
         return PlatformScaffold(
@@ -122,7 +125,7 @@ class _SensorPageState extends State<SensorPage>
                 (BuildContext context, bool innerBoxIsScrolled) {
               return [
                 SliverAppBar(
-                  title: PlatformText("Sensors"),
+                  title: PlatformText(context.tr('Sensors')),
                   actions: [
                     const AppBarRecordingIndicator(),
                     const ConnectorActivityIndicator(),
@@ -140,16 +143,19 @@ class _SensorPageState extends State<SensorPage>
                   bottom: TabBar(
                     controller: _tabController,
                     tabs: [
-                      const Tab(text: 'Configure'),
-                      const Tab(text: 'Live Data'),
+                      Tab(text: context.tr('Configure')),
+                      Tab(text: context.tr('Live Data')),
                       Tab(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const RecordingActivityIndicator(size: 14),
-                            const SizedBox(width: 4),
-                            PlatformText('Recorder'),
-                          ],
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const RecordingActivityIndicator(size: 14),
+                              const SizedBox(width: 4),
+                              PlatformText(context.tr('Recorder')),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -167,11 +173,7 @@ class _SensorPageState extends State<SensorPage>
                         },
                       )
                     : noDevicesPrompt,
-                hasConnectedDevices
-                    ? SensorValuesPage(
-                        sharedProviders: _sensorDataProviders,
-                      )
-                    : noDevicesPrompt,
+                SensorValuesPage(sharedProviders: _sensorDataProviders),
                 const LocalRecorderView(),
               ],
             ),

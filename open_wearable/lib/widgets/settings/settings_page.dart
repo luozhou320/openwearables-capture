@@ -4,14 +4,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
+import 'package:open_wearable/models/app_locale_settings.dart';
 import 'package:open_wearable/models/app_upgrade_registry.dart';
+import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:open_wearable/widgets/app_toast.dart';
 import 'package:open_wearable/widgets/connector_activity_indicator.dart';
 import 'package:open_wearable/widgets/connector_branding.dart';
 import 'package:open_wearable/widgets/recording_activity_indicator.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
+
+import 'research_participant_dialog.dart';
 
 class SettingsPage extends StatelessWidget {
   final VoidCallback onLogsRequested;
@@ -29,9 +35,13 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final participant = context.select(
+      (SensorRecorderProvider recorder) =>
+          recorder.participants.selectedProfile,
+    );
     return PlatformScaffold(
       appBar: PlatformAppBar(
-        title: const Text('Settings'),
+        title: Text(context.tr('Settings')),
         trailingActions: [
           const AppBarRecordingIndicator(),
           const ConnectorActivityIndicator(),
@@ -44,36 +54,49 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
         children: [
+          if (!kIsWeb)
+            _QuickActionTile(
+              icon: Icons.badge_outlined,
+              title: context.tr('Participant'),
+              subtitle: participant == null
+                  ? context.tr('Manage profiles and visits')
+                  : '${participant.id} · ${participant.name}',
+              onTap: () => showResearchParticipantDialog(
+                context,
+                context.read<SensorRecorderProvider>(),
+              ),
+            ),
           _QuickActionTile(
             icon: Icons.tune_rounded,
-            title: 'General settings',
-            subtitle: 'Manage app-wide behavior',
+            title: context.tr('General settings'),
+            subtitle: context.tr('Manage app-wide behavior'),
             onTap: onGeneralSettingsRequested,
           ),
+          const _LanguageSettingTile(),
           _QuickActionTile(
             icon: Icons.receipt_long,
-            title: 'Log files',
-            subtitle: 'View, share, and remove diagnostic logs',
+            title: context.tr('Log files'),
+            subtitle: context.tr('View, share, and remove diagnostic logs'),
             onTap: onLogsRequested,
           ),
           if (AppUpgradeRegistry.latest != null)
             _QuickActionTile(
               icon: Icons.auto_awesome_rounded,
-              title: 'Release history',
-              subtitle: 'Browse app releases',
+              title: context.tr('Release history'),
+              subtitle: context.tr('Browse app releases'),
               onTap: () => context.push('/whats-new'),
             ),
           if (!kIsWeb)
             _QuickActionTile(
               icon: ConnectorBranding.icon,
               title: ConnectorBranding.pluralLabel,
-              subtitle: 'Configure external API connectors',
+              subtitle: context.tr('Configure external API connectors'),
               onTap: onConnectorsRequested,
             ),
           _QuickActionTile(
             icon: Icons.info_outline_rounded,
-            title: 'About',
-            subtitle: 'App information, version, and licenses',
+            title: context.tr('About'),
+            subtitle: context.tr('App information, version, and licenses'),
             onTap: () => context.push('/view', extra: const _AboutPage()),
           ),
         ],
@@ -740,6 +763,48 @@ class _PrivacyChecklistItem extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _LanguageSettingTile extends StatelessWidget {
+  const _LanguageSettingTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppLocaleSettings.localeListenable,
+      builder: (context, locale, _) => Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        child: ListTile(
+          leading: const Icon(Icons.language_rounded),
+          title: Text(context.tr('Language')),
+          subtitle: Text(context.tr('Choose English or Simplified Chinese')),
+          trailing: DropdownButtonHideUnderline(
+            child: DropdownButton<Locale>(
+              key: const Key('app-language-dropdown'),
+              value: locale.languageCode == 'zh'
+                  ? AppLocaleSettings.chinese
+                  : AppLocaleSettings.english,
+              items: const [
+                DropdownMenuItem<Locale>(
+                  key: Key('language-option-english'),
+                  value: AppLocaleSettings.english,
+                  child: Text('English'),
+                ),
+                DropdownMenuItem<Locale>(
+                  key: Key('language-option-chinese'),
+                  value: AppLocaleSettings.chinese,
+                  child: Text('简体中文'),
+                ),
+              ],
+              onChanged: (value) async {
+                if (value != null) await AppLocaleSettings.setLocale(value);
+              },
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

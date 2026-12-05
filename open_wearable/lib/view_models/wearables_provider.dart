@@ -105,6 +105,7 @@ class WearableErrorEvent extends WearableEvent {
 /// - Wearable list + config provider map for device/sensor/app pages.
 /// - Helper APIs for turning sensors off and resolving device config providers.
 class WearablesProvider with ChangeNotifier {
+  bool Function()? clockWritesBlocked;
   final List<Wearable> _wearables = [];
   final Map<Wearable, SensorConfigurationProvider>
       _sensorConfigurationProviders = {};
@@ -228,10 +229,17 @@ class WearablesProvider with ChangeNotifier {
     required Wearable wearable,
     required bool fromCapabilityChange,
   }) async {
+    if (clockWritesBlocked?.call() == true) return;
+    final timeSync = wearable.requireCapability<TimeSynchronizable>();
+    if (timeSync is TimeSyncDiagnostics &&
+        !(timeSync as TimeSyncDiagnostics).timeSyncWritesAllowed) {
+      return;
+    }
     final wearableLabel = await _wearableNameWithSide(wearable);
+    if (clockWritesBlocked?.call() == true) return;
     final successDescription = fromCapabilityChange
-        ? 'Time synchronized for $wearableLabel after capability update'
-        : 'Time synchronized for $wearableLabel';
+        ? 'Clock offset updated for $wearableLabel after capability update'
+        : 'Clock offset updated for $wearableLabel';
     final failureDescription = fromCapabilityChange
         ? 'Failed to synchronize time for $wearableLabel after capability update'
         : 'Failed to synchronize time for $wearableLabel';
@@ -240,6 +248,15 @@ class WearablesProvider with ChangeNotifier {
       logger.d('Synchronizing time for wearable ${wearable.name}');
       await (wearable.requireCapability<TimeSynchronizable>())
           .synchronizeTime();
+      if (!timeSync.isTimeSynchronized ||
+          (timeSync is TimeSyncDiagnostics &&
+              (timeSync as TimeSyncDiagnostics)
+                      .lastTimeSyncMeasurement
+                      ?.offsetApplied ==
+                  false)) {
+        logger.d('Clock measured without an offset write for ${wearable.name}');
+        return;
+      }
       logger.d('Time synchronized for wearable ${wearable.name}');
       _emitWearableEvent(
         WearableTimeSynchronizedEvent(
@@ -248,6 +265,12 @@ class WearablesProvider with ChangeNotifier {
         ),
       );
     } catch (e, st) {
+      // Recorder owns clock writes while saving samples. A cancelled automatic
+      // update is not a connection error; drift is measured without writes.
+      if (timeSync is TimeSyncDiagnostics &&
+          !(timeSync as TimeSyncDiagnostics).timeSyncWritesAllowed) {
+        return;
+      }
       logger.w(
         'Failed to synchronize time for wearable ${wearable.name}: $e\n$st',
       );

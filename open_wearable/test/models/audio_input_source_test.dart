@@ -21,8 +21,47 @@ void main() {
         AudioInputSourceKind.external,
       );
       expect(
+        classifyAudioInputSourceLabel('USB Headset'),
+        AudioInputSourceKind.external,
+      );
+      expect(
+        classifyAudioInputSourceLabel('DJI Mic Mobile Receiver'),
+        AudioInputSourceKind.external,
+      );
+      expect(
         classifyAudioInputSourceLabel('Studio Microphone'),
         AudioInputSourceKind.unknown,
+      );
+    });
+
+    test('falls back to Android AudioDeviceInfo type prefix in source id', () {
+      expect(
+        classifyAudioInputSource(
+          id: '22:card=2;device=0',
+          label: 'Mobile Receiver',
+        ),
+        AudioInputSourceKind.external,
+      );
+      expect(
+        classifyAudioInputSource(
+          id: '11:card=1;device=0',
+          label: 'Generic Audio',
+        ),
+        AudioInputSourceKind.external,
+      );
+      expect(
+        classifyAudioInputSource(
+          id: '7:AA:BB:CC:DD:EE:FF',
+          label: 'Generic Audio',
+        ),
+        AudioInputSourceKind.bluetooth,
+      );
+      expect(
+        classifyAudioInputSource(
+          id: '15:bottom',
+          label: 'Bottom Mic',
+        ),
+        AudioInputSourceKind.builtIn,
       );
     });
 

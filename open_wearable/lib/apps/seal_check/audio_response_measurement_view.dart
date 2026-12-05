@@ -203,8 +203,11 @@ class _SealCheckMeasurementViewState extends State<SealCheckMeasurementView> {
                             };
                             String msg;
                             try {
-                              final path = await _saveResultToDownloadsAsJson(combined);
-                              msg = path == null ? 'Save canceled.' : 'Saved to: $path';
+                              final path =
+                                  await _saveResultToDownloadsAsJson(combined);
+                              msg = path == null
+                                  ? 'Save canceled.'
+                                  : 'Saved to: $path';
                             } catch (error) {
                               msg = 'Could not save JSON: $error';
                             }

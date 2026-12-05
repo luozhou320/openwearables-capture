@@ -55,7 +55,8 @@ class WebSocketIpcServer implements CommandRuntime {
         _audioPlaybackService =
             audioPlaybackService ?? WebsocketAudioPlaybackService() {
     // Keep the inventory current even while the network endpoint is disabled.
-    _connectSubscription = this.wearableManager.connectStream.listen((wearable) {
+    _connectSubscription =
+        this.wearableManager.connectStream.listen((wearable) {
       _registerConnectedWearable(wearable);
       _broadcastEvent(
         <String, dynamic>{
@@ -479,8 +480,6 @@ class WebSocketIpcServer implements CommandRuntime {
         },
       );
     });
-
-
   }
 
   /// Tracks a connected wearable and removes it when it disconnects.

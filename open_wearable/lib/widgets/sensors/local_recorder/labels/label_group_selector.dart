@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/widget_previews.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/labels/label_groups_page.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/labels/label_group_dropdown.dart';
 import 'package:provider/provider.dart';
@@ -29,7 +30,7 @@ class LabelGroupSelector extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             IconButton(
-              tooltip: 'Manage label groups',
+              tooltip: context.tr('Manage label groups'),
               icon: Icon(
                 Icons.edit_outlined,
                 color: colorScheme.primary,
@@ -49,7 +50,7 @@ class LabelGroupSelector extends StatelessWidget {
         if (showHelperText) ...[
           const SizedBox(height: 6),
           Text(
-            'Pick a label group to add labels while recording.',
+            context.tr('Pick a label group to add labels while recording.'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

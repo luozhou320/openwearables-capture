@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 
 class LocalRecorderDialogs {
   static Future<bool> askOverwriteConfirmation(
@@ -9,19 +10,21 @@ class LocalRecorderDialogs {
     return await showPlatformDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: PlatformText('Directory not empty'),
+            title: PlatformText(ctx.tr('Directory not empty')),
             content: PlatformText(
-                '"$dirPath" already contains files or folders.\n\n'
-                'New sensor files will be added; existing files with the same '
-                'names will be overwritten. Continue anyway?'),
+              ctx.trFormat(
+                '"{dir}" already contains files or folders.\n\nNew sensor files will be added; existing files with the same names will be overwritten. Continue anyway?',
+                {'dir': dirPath},
+              ),
+            ),
             actions: [
               PlatformTextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: PlatformText('Cancel'),
+                child: PlatformText(ctx.tr('Cancel')),
               ),
               PlatformTextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: PlatformText('Continue'),
+                child: PlatformText(ctx.tr('Continue')),
               ),
             ],
           ),
@@ -35,13 +38,13 @@ class LocalRecorderDialogs {
   ) async {
     await showPlatformDialog(
       context: context,
-      builder: (_) => PlatformAlertDialog(
-        title: PlatformText('Error'),
+      builder: (dialogContext) => PlatformAlertDialog(
+        title: PlatformText(dialogContext.tr('Error')),
         content: PlatformText(message),
         actions: [
           PlatformDialogAction(
-            child: PlatformText('OK'),
-            onPressed: () => Navigator.pop(context),
+            child: PlatformText(dialogContext.tr('OK')),
+            onPressed: () => Navigator.pop(dialogContext),
           ),
         ],
       ),

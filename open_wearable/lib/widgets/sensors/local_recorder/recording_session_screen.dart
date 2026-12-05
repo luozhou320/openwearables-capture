@@ -1,0 +1,1040 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
+import 'package:open_wearable/models/capture_device_readiness.dart';
+import 'package:open_wearable/models/polar_heart_rate_stats.dart';
+import 'package:open_wearable/view_models/capture_timer_controller.dart';
+import 'package:open_wearable/view_models/label_provider.dart';
+import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
+import 'package:open_wearable/widgets/sensors/local_recorder/labels/active_label_bar.dart';
+import 'package:open_wearable/widgets/sensors/values/polar_heart_rate_summary.dart';
+import 'package:provider/provider.dart';
+
+/// Opens the single highest-priority recording route. Preparation starts
+/// immediately; commit remains gated by both the countdown and all-green
+/// hardware readiness. The same route becomes the full-screen live cockpit.
+Future<void> showRecordingSessionScreen({
+  required BuildContext context,
+  required Future<void> Function() onPrepareRecording,
+  required Future<void> Function() onCommitRecording,
+  required Future<void> Function() onStopRecording,
+  int totalSeconds = 3,
+  String? participantSummary,
+  String? labelGroupName,
+  bool isDemo = false,
+}) {
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    barrierLabel: context.tr('Recording session'),
+    barrierColor: Colors.transparent,
+    transitionDuration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180),
+    pageBuilder: (dialogContext, _, __) => RecordingSessionScreen(
+      onPrepareRecording: onPrepareRecording,
+      onCommitRecording: onCommitRecording,
+      onStopRecording: onStopRecording,
+      totalSeconds: totalSeconds,
+      participantSummary: participantSummary,
+      labelGroupName: labelGroupName,
+      isDemo: isDemo,
+    ),
+    transitionBuilder: (dialogContext, animation, _, child) {
+      if (MediaQuery.disableAnimationsOf(dialogContext)) return child;
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+        child: child,
+      );
+    },
+  );
+}
+
+class RecordingSessionScreen extends StatefulWidget {
+  const RecordingSessionScreen({
+    super.key,
+    required this.onPrepareRecording,
+    required this.onCommitRecording,
+    required this.onStopRecording,
+    this.totalSeconds = 3,
+    this.participantSummary,
+    this.labelGroupName,
+    this.isDemo = false,
+  });
+
+  final Future<void> Function() onPrepareRecording;
+  final Future<void> Function() onCommitRecording;
+  final Future<void> Function() onStopRecording;
+  final int totalSeconds;
+  final String? participantSummary;
+  final String? labelGroupName;
+  final bool isDemo;
+
+  @override
+  State<RecordingSessionScreen> createState() => _RecordingSessionScreenState();
+}
+
+class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
+  Timer? _countdownTimer;
+  late int _secondsRemaining;
+  bool _countdownDone = false;
+  bool _preparationComplete = false;
+  bool _starting = false;
+  bool _recording = false;
+  bool _cancelling = false;
+  bool _stopping = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _secondsRemaining = math.max(1, widget.totalSeconds);
+    HapticFeedback.selectionClick();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _countdownDone || _cancelling || _starting) {
+        timer.cancel();
+        return;
+      }
+      final next = _secondsRemaining - 1;
+      if (next <= 0) {
+        timer.cancel();
+        setState(() => _countdownDone = true);
+        _tryCommit();
+      } else {
+        HapticFeedback.selectionClick();
+        setState(() => _secondsRemaining = next);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _prepare());
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      await widget.onPrepareRecording();
+      if (!mounted) return;
+      if (_cancelling) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() => _preparationComplete = true);
+      _tryCommit();
+    } catch (error) {
+      if (!mounted) return;
+      if (_cancelling ||
+          error.toString().contains('Recording preparation cancelled')) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() => _error = error.toString());
+    }
+  }
+
+  void _startNow() {
+    if (_starting || _recording || _cancelling) return;
+    _countdownTimer?.cancel();
+    setState(() => _countdownDone = true);
+    _tryCommit();
+  }
+
+  Future<void> _tryCommit() async {
+    if (!_countdownDone ||
+        !_preparationComplete ||
+        _starting ||
+        _recording ||
+        _cancelling ||
+        _error != null ||
+        !mounted) {
+      return;
+    }
+    final recorder = context.read<SensorRecorderProvider>();
+    if (!recorder.allDevicesReady) return;
+    setState(() => _starting = true);
+    try {
+      await widget.onCommitRecording();
+      if (!mounted) return;
+      if (recorder.isRecording) {
+        HapticFeedback.mediumImpact();
+        setState(() {
+          _recording = true;
+          _starting = false;
+        });
+      } else {
+        // A directory picker can close without starting a session. Do not keep
+        // clocks, SD selections, or Polar startup streams reserved afterwards.
+        await recorder.cancelRecordingPreparation();
+        if (mounted) Navigator.of(context).pop();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _starting = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  Future<void> _cancelPreparation() async {
+    if (_starting || _recording || _cancelling) return;
+    _countdownTimer?.cancel();
+    setState(() => _cancelling = true);
+    final recorder = context.read<SensorRecorderProvider>();
+    await recorder.cancelRecordingPreparation();
+    if ((_preparationComplete || _error != null) && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    if (_stopping) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(dialogContext.tr('Stop recording?')),
+        content: Text(
+          dialogContext.tr(
+            'Stop all inputs and finalize the recording files?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(dialogContext.tr('Continue recording')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(dialogContext.tr('Stop recording')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _stopping = true);
+    try {
+      await widget.onStopRecording();
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _stopping = false;
+        _error = error.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        key: const Key('recording-session-screen'),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        body: SafeArea(
+          child: _recording ? _buildRecording(context) : _buildStartup(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStartup(BuildContext context) {
+    final theme = Theme.of(context);
+    final recorder = context.watch<SensorRecorderProvider>();
+    final allReady = recorder.allDevicesReady && _preparationComplete;
+    final waiting = _countdownDone && !_starting && _error == null;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SessionHeader(
+                title: context.tr('Prepare recording'),
+                participantSummary: widget.participantSummary,
+                labelGroupName: widget.labelGroupName,
+                isDemo: widget.isDemo,
+                onClose: _starting || _cancelling ? null : _cancelPreparation,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    children: [
+                      _StartupIndicator(
+                        secondsRemaining: _secondsRemaining,
+                        totalSeconds: math.max(1, widget.totalSeconds),
+                        countdownDone: _countdownDone,
+                        allReady: allReady,
+                        error: _error != null,
+                      ),
+                      const SizedBox(height: 20),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          context.tr(
+                            _error != null
+                                ? 'Recording could not start'
+                                : _starting
+                                    ? 'Starting capture…'
+                                    : allReady && _countdownDone
+                                        ? 'All devices ready'
+                                        : waiting
+                                            ? 'Waiting for all devices'
+                                            : 'Get ready to record',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        context.tr(
+                          _starting
+                              ? 'Opening session files and starting recorders.'
+                              : 'Preparation runs during the countdown. Capture starts only after every required input is ready.',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (_error case final error?) ...[
+                        const SizedBox(height: 16),
+                        _InlineError(message: error),
+                      ],
+                      const SizedBox(height: 24),
+                      _DeviceChecklist(devices: recorder.deviceReadiness),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_error != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const Key('session-close-preparation'),
+                        style: _secondaryButtonStyle,
+                        onPressed: _cancelPreparation,
+                        child: Text(context.tr('Close')),
+                      ),
+                    ),
+                  ],
+                )
+              else if (_starting || _cancelling)
+                SizedBox(
+                  height: 56,
+                  child: Center(
+                    child: Text(
+                      context.tr(_cancelling ? 'Cancelling…' : 'Starting…'),
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const Key('session-cancel-preparation'),
+                        style: _secondaryButtonStyle,
+                        onPressed: _cancelPreparation,
+                        child: Text(context.tr('Cancel')),
+                      ),
+                    ),
+                    if (!_countdownDone) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const Key('session-start-now'),
+                          style: _primaryButtonStyle(context),
+                          onPressed: _startNow,
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: Text(context.tr('Start when ready')),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecording(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final recorder = context.watch<SensorRecorderProvider>();
+    final timer = context.watch<CaptureTimerController>();
+    final health = recorder.liveDeviceHealth;
+    final hasWarning = health.any(
+      (device) =>
+          device.state == CaptureDeviceReadinessState.warning ||
+          device.state == CaptureDeviceReadinessState.error,
+    );
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+          child: Semantics(
+            liveRegion: true,
+            child: _SessionHeader(
+              title: context.tr('Recording in progress'),
+              participantSummary: widget.participantSummary,
+              labelGroupName: widget.labelGroupName,
+              isDemo: widget.isDemo,
+              status: hasWarning
+                  ? context.tr('Attention required')
+                  : context.tr('Inputs active'),
+              warning: hasWarning,
+            ),
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      context.tr('TOTAL RECORDING TIME'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      CaptureTimerController.formatDuration(timer.elapsed),
+                      key: const Key('fullscreen-total-recording-time'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.displayMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        height: 1.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    _CockpitCard(
+                      title: context.tr('Live heart rate'),
+                      child: _LiveHeartRate(isDemo: widget.isDemo),
+                    ),
+                    const SizedBox(height: 12),
+                    _CockpitCard(
+                      title: context.tr('Protocol timer'),
+                      child: _ProtocolTimer(controller: timer),
+                    ),
+                    const SizedBox(height: 12),
+                    _CockpitCard(
+                      title: context.tr('Device status'),
+                      child: _DeviceChecklist(
+                        devices: health,
+                        live: true,
+                      ),
+                    ),
+                    if (context.watch<LabelProvider>().labelGroup
+                        case final group?) ...[
+                      const SizedBox(height: 12),
+                      _CockpitCard(
+                        title: context.tr('Current segment label'),
+                        child: ActiveLabelBar(
+                          labelGroup: group,
+                          selectionEnabled: !_stopping,
+                          showNoLabelOption: true,
+                          monochrome: true,
+                        ),
+                      ),
+                    ],
+                    if (_error case final error?) ...[
+                      const SizedBox(height: 12),
+                      _InlineError(message: error),
+                    ],
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('fullscreen-stop-recording'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 58),
+                    backgroundColor: colors.error,
+                    foregroundColor: colors.onError,
+                    textStyle: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  onPressed: _stopping ? null : _stopRecording,
+                  icon: _stopping
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.stop_rounded),
+                  label: Text(
+                    context.tr(
+                      _stopping ? 'Finalizing recording…' : 'Stop recording',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+final _secondaryButtonStyle = OutlinedButton.styleFrom(
+  minimumSize: const Size(48, 56),
+);
+
+ButtonStyle _primaryButtonStyle(BuildContext context) {
+  return FilledButton.styleFrom(minimumSize: const Size(48, 56));
+}
+
+class _SessionHeader extends StatelessWidget {
+  const _SessionHeader({
+    required this.title,
+    this.participantSummary,
+    this.labelGroupName,
+    this.isDemo = false,
+    this.onClose,
+    this.status,
+    this.warning = false,
+  });
+
+  final String title;
+  final String? participantSummary;
+  final String? labelGroupName;
+  final bool isDemo;
+  final VoidCallback? onClose;
+  final String? status;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (participantSummary != null ||
+                  labelGroupName != null ||
+                  isDemo)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    isDemo
+                        ? context.tr('DEMO · SYNTHETIC')
+                        : [participantSummary, labelGroupName]
+                            .whereType<String>()
+                            .join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (status case final status?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: _StatusText(
+              state: warning
+                  ? CaptureDeviceReadinessState.warning
+                  : CaptureDeviceReadinessState.ready,
+              text: status,
+            ),
+          ),
+        if (onClose case final close?)
+          IconButton(
+            tooltip: context.tr('Cancel'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: close,
+            icon: const Icon(Icons.close_rounded),
+          ),
+      ],
+    );
+  }
+}
+
+class _StartupIndicator extends StatelessWidget {
+  const _StartupIndicator({
+    required this.secondsRemaining,
+    required this.totalSeconds,
+    required this.countdownDone,
+    required this.allReady,
+    required this.error,
+  });
+
+  final int secondsRemaining;
+  final int totalSeconds;
+  final bool countdownDone;
+  final bool allReady;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox.square(
+      dimension: 156,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox.square(
+            dimension: 156,
+            child: CircularProgressIndicator(
+              value: countdownDone ? 1 : secondsRemaining / totalSeconds,
+              strokeWidth: 7,
+              color: error
+                  ? colors.error
+                  : allReady
+                      ? _readyColor(context)
+                      : colors.primary,
+              backgroundColor: colors.surfaceContainerHighest,
+            ),
+          ),
+          if (countdownDone)
+            Icon(
+              error
+                  ? Icons.error_outline_rounded
+                  : allReady
+                      ? Icons.check_rounded
+                      : Icons.hourglass_bottom_rounded,
+              size: 64,
+              color: error ? colors.error : colors.onSurface,
+            )
+          else
+            Text(
+              '$secondsRemaining',
+              style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceChecklist extends StatelessWidget {
+  const _DeviceChecklist({required this.devices, this.live = false});
+
+  final List<CaptureDeviceReadiness> devices;
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (devices.isEmpty) {
+      return Text(
+        context.tr('No external inputs requested'),
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < devices.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ReadinessIcon(state: devices[i].state),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        context.tr(devices[i].name),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        context.tr(devices[i].detail),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _StatusText(
+                  state: devices[i].state,
+                  text: context.tr(
+                    switch (devices[i].state) {
+                      CaptureDeviceReadinessState.waiting => 'Waiting',
+                      CaptureDeviceReadinessState.preparing =>
+                        live ? 'Checking' : 'Preparing',
+                      CaptureDeviceReadinessState.ready =>
+                        live ? 'Normal' : 'Ready',
+                      CaptureDeviceReadinessState.warning => 'Check data',
+                      CaptureDeviceReadinessState.error => 'Attention',
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ReadinessIcon extends StatelessWidget {
+  const _ReadinessIcon({required this.state});
+  final CaptureDeviceReadinessState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    if (state == CaptureDeviceReadinessState.preparing) {
+      return const SizedBox.square(
+        dimension: 24,
+        child: Padding(
+          padding: EdgeInsets.all(3),
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    final (icon, color) = switch (state) {
+      CaptureDeviceReadinessState.waiting => (
+          Icons.schedule_rounded,
+          colors.onSurfaceVariant
+        ),
+      CaptureDeviceReadinessState.ready => (
+          Icons.check_circle_rounded,
+          _readyColor(context)
+        ),
+      CaptureDeviceReadinessState.warning => (
+          Icons.warning_amber_rounded,
+          _warningColor(context)
+        ),
+      CaptureDeviceReadinessState.error => (Icons.error_rounded, colors.error),
+      CaptureDeviceReadinessState.preparing => (
+          Icons.hourglass_bottom_rounded,
+          colors.primary
+        ),
+    };
+    return Icon(icon, size: 24, color: color);
+  }
+}
+
+class _StatusText extends StatelessWidget {
+  const _StatusText({required this.state, required this.text});
+  final CaptureDeviceReadinessState state;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final color = switch (state) {
+      CaptureDeviceReadinessState.ready => _readyColor(context),
+      CaptureDeviceReadinessState.warning => _warningColor(context),
+      CaptureDeviceReadinessState.error => colors.error,
+      _ => colors.onSurfaceVariant,
+    };
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
+    );
+  }
+}
+
+class _CockpitCard extends StatelessWidget {
+  const _CockpitCard({required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _LiveHeartRate extends StatelessWidget {
+  const _LiveHeartRate({required this.isDemo});
+  final bool isDemo;
+
+  @override
+  Widget build(BuildContext context) {
+    final recorder = context.watch<SensorRecorderProvider>();
+    int? bpm;
+    if (isDemo) {
+      for (final stream in recorder.captureTelemetry.streams.values) {
+        if (stream.device == 'DEMO-H10' && stream.sensor == 'HR') {
+          bpm = stream.latest?.round();
+        }
+      }
+    } else {
+      bpm = recorder.polarSdk.bpm;
+    }
+    final maximum = recorder.researchParticipant?.estimatedHrmaxBpm;
+    final fraction = maximum == null || bpm == null ? null : bpm / maximum;
+    final zone = maximum == null || bpm == null
+        ? null
+        : PolarHeartRateStats.zoneForBpm(bpm, maximum);
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        PolarHeartRateDial(
+          bpm: bpm,
+          fractionOfMaximum: fraction,
+          // The cockpit deliberately uses a neutral dial. The complete zone
+          // colors remain available in Sensors > Live Data.
+          currentZone: null,
+          zoneColors: List.filled(5, colors.outlineVariant),
+          zoneLabel: null,
+          hasMaximum: maximum != null,
+        ),
+        if (zone != null)
+          Text(
+            context.trFormat('Current zone: Z{zone}', {'zone': zone}),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ProtocolTimer extends StatelessWidget {
+  const _ProtocolTimer({required this.controller});
+  final CaptureTimerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = controller.activeSegment;
+    if (active == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final targetButton = FilledButton.icon(
+                key: const Key('fullscreen-target-hr-segment'),
+                style: _primaryButtonStyle(context),
+                onPressed: () => controller.startSegment(
+                  CaptureTimerSegmentKind.targetHeartRate,
+                ),
+                icon: const Icon(Icons.favorite_outline_rounded),
+                label: Text(context.tr('Target HR · 4–6 min')),
+              );
+              final recoveryButton = OutlinedButton.icon(
+                key: const Key('fullscreen-recovery-segment'),
+                style: _secondaryButtonStyle,
+                onPressed: () => controller.startSegment(
+                  CaptureTimerSegmentKind.recovery,
+                ),
+                icon: const Icon(Icons.restart_alt_rounded),
+                label: Text(context.tr('Recovery · 5/10/15 min')),
+              );
+              if (constraints.maxWidth < 460) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    targetButton,
+                    const SizedBox(height: 12),
+                    recoveryButton,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: targetButton),
+                  const SizedBox(width: 12),
+                  Expanded(child: recoveryButton),
+                ],
+              );
+            },
+          ),
+          if (controller.completedSegments.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                context.trFormat(
+                  'Completed segments: {count}',
+                  {'count': controller.completedSegments.length},
+                ),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      );
+    }
+    final elapsed = controller.segmentElapsed;
+    final finalMark = Duration(minutes: active.kind.milestones.last);
+    final progress =
+        (elapsed.inMilliseconds / finalMark.inMilliseconds).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          context.tr(active.kind.label),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          CaptureTimerController.formatDuration(elapsed),
+          key: const Key('fullscreen-segment-elapsed'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(
+          value: progress,
+          minHeight: 6,
+          borderRadius: BorderRadius.circular(3),
+          color: _readyColor(context),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          CaptureTimerController.milestoneGuidance(
+            context,
+            active.kind,
+            elapsed,
+          ),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const Key('fullscreen-finish-segment'),
+          style: _secondaryButtonStyle,
+          onPressed: controller.finishSegment,
+          icon: const Icon(Icons.flag_outlined),
+          label: Text(context.tr('Finish segment')),
+        ),
+      ],
+    );
+  }
+}
+
+class _InlineError extends StatelessWidget {
+  const _InlineError({required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline_rounded, color: colors.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colors.onErrorContainer,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Color _readyColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF81C784)
+        : const Color(0xFF2E7D32);
+
+Color _warningColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFFFB74D)
+        : const Color(0xFF8A5700);

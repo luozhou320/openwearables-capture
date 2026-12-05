@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, setEquals;
 import 'package:flutter/material.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/view_models/sensor_configuration_provider.dart';
+import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:provider/provider.dart';
 
 import 'sensor_config_option_icon_factory.dart';
@@ -22,6 +24,8 @@ class SensorConfigurationDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const sensorOnGreen = Color(0xFF2E7D32);
+    final captureLocked =
+        context.watch<SensorRecorderProvider?>()?.isRecordingLocked ?? false;
     final sensorConfigNotifier = context.watch<SensorConfigurationProvider>();
     final selectedValue = sensorConfigNotifier.getSelectedConfigurationValue(
       sensorConfiguration,
@@ -74,14 +78,21 @@ class SensorConfigurationDetailView extends StatelessWidget {
       children: [
         if (targetOptions.isNotEmpty) ...[
           Text(
-            'Data Targets',
+            context.tr('Data Targets'),
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 3),
           Text(
-            'Select where this sensor output is sent.',
+            context.tr(
+              captureLocked
+                  ? 'Stop recording to change data targets or sampling rates.'
+                  : targetOptions
+                          .any((option) => option is RecordSensorConfigOption)
+                      ? 'SD storage and live preview can be used together at supported rates.'
+                      : 'Select where this sensor output is sent.',
+            ),
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -96,24 +107,28 @@ class SensorConfigurationDetailView extends StatelessWidget {
                   selected: sensorConfigNotifier
                       .getSelectedConfigurationOptions(sensorConfiguration)
                       .contains(targetOptions[i]),
-                  onChanged: (enabled) {
-                    _updatePrimaryAndPair(
-                      primaryProvider: sensorConfigNotifier,
-                      updatePrimary: () {
-                        if (enabled) {
-                          sensorConfigNotifier.addSensorConfigurationOption(
-                            sensorConfiguration,
-                            targetOptions[i],
+                  onChanged: captureLocked
+                      ? null
+                      : (enabled) {
+                          _updatePrimaryAndPair(
+                            primaryProvider: sensorConfigNotifier,
+                            updatePrimary: () {
+                              if (enabled) {
+                                sensorConfigNotifier
+                                    .addSensorConfigurationOption(
+                                  sensorConfiguration,
+                                  targetOptions[i],
+                                );
+                              } else {
+                                sensorConfigNotifier
+                                    .removeSensorConfigurationOption(
+                                  sensorConfiguration,
+                                  targetOptions[i],
+                                );
+                              }
+                            },
                           );
-                        } else {
-                          sensorConfigNotifier.removeSensorConfigurationOption(
-                            sensorConfiguration,
-                            targetOptions[i],
-                          );
-                        }
-                      },
-                    );
-                  },
+                        },
                 ),
                 if (i < targetOptions.length - 1) const SizedBox(height: 8),
               ],
@@ -122,14 +137,14 @@ class SensorConfigurationDetailView extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         Text(
-          'Sampling Rate',
+          context.tr('Sampling Rate'),
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 3),
         Text(
-          'Set how often this sensor is sampled.',
+          context.tr('Set how often this sensor is sampled.'),
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -137,12 +152,16 @@ class SensorConfigurationDetailView extends StatelessWidget {
         const SizedBox(height: 8),
         selectableValues.isEmpty
             ? Text(
-                'No sampling rates are available for this sensor.',
+                context.tr('No sampling rates are available for this sensor.'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
               )
             : DropdownButtonFormField<SensorConfigurationValue>(
+                key: ValueKey(
+                  '${dropdownSelection == null ? 'none' : _valueIdentity(dropdownSelection)}'
+                  '|${selectableValues.map(_valueIdentity).join(',')}',
+                ),
                 initialValue: dropdownSelection,
                 isExpanded: true,
                 decoration: InputDecoration(
@@ -175,24 +194,26 @@ class SensorConfigurationDetailView extends StatelessWidget {
                     .map(
                       (value) => DropdownMenuItem<SensorConfigurationValue>(
                         value: value,
-                        child: Text(_samplingRateLabel(value)),
+                        child: Text(_samplingRateLabel(context, value)),
                       ),
                     )
                     .toList(growable: false),
-                onChanged: (value) {
-                  if (value == null) {
-                    return;
-                  }
-                  _updatePrimaryAndPair(
-                    primaryProvider: sensorConfigNotifier,
-                    updatePrimary: () {
-                      sensorConfigNotifier.addSensorConfiguration(
-                        sensorConfiguration,
-                        value,
-                      );
-                    },
-                  );
-                },
+                onChanged: captureLocked
+                    ? null
+                    : (value) {
+                        if (value == null) {
+                          return;
+                        }
+                        _updatePrimaryAndPair(
+                          primaryProvider: sensorConfigNotifier,
+                          updatePrimary: () {
+                            sensorConfigNotifier.addSensorConfiguration(
+                              sensorConfiguration,
+                              value,
+                            );
+                          },
+                        );
+                      },
               ),
       ],
     );
@@ -277,11 +298,22 @@ class SensorConfigurationDetailView extends StatelessWidget {
     return a.key == b.key;
   }
 
-  String _samplingRateLabel(SensorConfigurationValue value) {
+  String _valueIdentity(SensorConfigurationValue value) {
+    final options = value is ConfigurableSensorConfigurationValue
+        ? (value.options.map((option) => option.name).toList()..sort())
+            .join('+')
+        : '';
+    return '${value.runtimeType}:${value.key}:$options';
+  }
+
+  String _samplingRateLabel(
+    BuildContext context,
+    SensorConfigurationValue value,
+  ) {
     if (value is SensorFrequencyConfigurationValue) {
       return '${value.frequencyHz.toStringAsFixed(2)} Hz';
     }
-    return value.key;
+    return context.tr(value.key);
   }
 
   SensorConfigurationValue? _findMirroredValue({
@@ -356,7 +388,7 @@ class _OptionToggleTile extends StatelessWidget {
   final SensorConfigurationOption option;
   final Color accentColor;
   final bool selected;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   const _OptionToggleTile({
     required this.option,
@@ -369,7 +401,7 @@ class _OptionToggleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final foreground = selected ? accentColor : colorScheme.onSurface;
-    final (title, subtitle) = _copyForOption(option);
+    final (title, subtitle) = _copyForOption(context, option);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
@@ -434,16 +466,26 @@ class _OptionToggleTile extends StatelessWidget {
     );
   }
 
-  (String, String?) _copyForOption(SensorConfigurationOption option) {
+  (String, String?) _copyForOption(
+    BuildContext context,
+    SensorConfigurationOption option,
+  ) {
     if (option is StreamSensorConfigOption) {
-      return ('Live stream to phone', 'Send to app via Bluetooth.');
+      return (
+        context.tr('Live stream to phone'),
+        context.tr(
+          'Show live data over Bluetooth. Optional alongside SD recording.',
+        ),
+      );
     }
     if (option is RecordSensorConfigOption) {
       return (
-        'Record to SD card',
-        'Include this sensor in on-device recordings. Turn data target off to complete and close the file.',
+        context.tr('Record to SD card'),
+        context.tr(
+          'Save on the earbud. Applying this target starts SD recording; Recorder manages session files.',
+        ),
       );
     }
-    return (option.name, null);
+    return (context.tr(option.name), null);
   }
 }

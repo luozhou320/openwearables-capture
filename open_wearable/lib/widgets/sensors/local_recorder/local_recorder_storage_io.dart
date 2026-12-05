@@ -39,11 +39,12 @@ Future<Directory?> _getRecordingsRootDirectory() async {
   return _getAppRecordingsDirectory();
 }
 
-Future<String?> pickRecordingDirectory() async {
+Future<String?> pickRecordingDirectory({String? recordingId}) async {
   if (kIsWeb) return null;
 
-  final recordingName =
-      'OpenWearables_Recording_${DateTime.now().toIso8601String().replaceAll(':', '-')}';
+  final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+  final prefix = recordingId == null ? '' : '${recordingId}_';
+  final recordingName = 'OpenWearables_Recording_$prefix$timestamp';
 
   final rootDir = await _getRecordingsRootDirectory();
   if (rootDir == null) return null;

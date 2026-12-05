@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/device_name_formatter.dart';
 import 'package:open_wearable/view_models/sensor_configuration_storage.dart';
 import 'package:open_wearable/view_models/sensor_profile_service.dart';
@@ -14,6 +15,7 @@ import 'package:open_wearable/widgets/sensors/configuration/sensor_configuration
 import 'package:provider/provider.dart';
 
 import '../../../view_models/sensor_configuration_provider.dart';
+import '../../../view_models/sensor_recorder_provider_facade.dart';
 
 /// A widget that displays and manages sensor configuration for a single device.
 class SensorConfigurationDeviceRow extends StatefulWidget {
@@ -93,70 +95,82 @@ class _SensorConfigurationDeviceRowState
     final isCombinedPair = widget.pairedDevice != null;
     final title = widget.displayName ?? formatWearableDisplayName(device.name);
 
-    return Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: PlatformText(
-                          title,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (isCombinedPair)
-                        const Padding(
-                          padding: EdgeInsets.only(left: 8),
-                          child: CombinedStereoBadge(),
-                        )
-                      else if (device.hasCapability<StereoDevice>())
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: StereoPositionBadge(
-                            device: device.requireCapability<StereoDevice>(),
+    final captureLocked =
+        context.watch<SensorRecorderProvider?>()?.isRecordingLocked ?? false;
+    return AbsorbPointer(
+      absorbing: captureLocked,
+      child: ExcludeFocus(
+        excluding: captureLocked,
+        child: Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            fit: FlexFit.loose,
+                            child: PlatformText(
+                              title,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
+                          if (isCombinedPair)
+                            const Padding(
+                              padding: EdgeInsets.only(left: 8),
+                              child: CombinedStereoBadge(),
+                            )
+                          else if (device.hasCapability<StereoDevice>())
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: StereoPositionBadge(
+                                device:
+                                    device.requireCapability<StereoDevice>(),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (tabBar != null) ...[
+                      const SizedBox(width: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 1,
+                        child: tabBar,
+                      ),
                     ],
+                  ],
+                ),
+              ),
+              if (isCombinedPair)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  child: Text(
+                    context.tr('Settings are applied to both paired devices.'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                   ),
                 ),
-                if (tabBar != null) ...[
-                  const SizedBox(width: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: 1,
-                    child: tabBar,
-                  ),
-                ],
-              ],
-            ),
+              ..._content,
+            ],
           ),
-          if (isCombinedPair)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-              child: Text(
-                'Settings are applied to both paired devices.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-            ),
-          ..._content,
-        ],
+        ),
       ),
     );
   }
+
+  bool get _captureLocked =>
+      context.read<SensorRecorderProvider?>()?.isRecordingLocked ?? false;
 
   void _onTabChanged() {
     if (!_tabController.indexIsChanging) {
@@ -320,14 +334,17 @@ class _SensorConfigurationDeviceRowState
     await showPlatformDialog<void>(
       context: context,
       builder: (dialogContext) => PlatformAlertDialog(
-        title: const Text('Profile mismatch'),
+        title: Text(dialogContext.tr('Profile mismatch')),
         content: Text(
-          'Profile "$profileTitle" no longer matches this device name/firmware and cannot be used.',
+          dialogContext.trFormat(
+            'Profile "{title}" no longer matches this device name/firmware and cannot be used.',
+            {'title': profileTitle},
+          ),
         ),
         actions: [
           PlatformDialogAction(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('OK'),
+            child: Text(dialogContext.tr('OK')),
           ),
         ],
       ),
@@ -344,9 +361,13 @@ class _SensorConfigurationDeviceRowState
       if (!mounted) return;
       setState(() {
         _content = [
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('This device does not support sensor configuration.'),
+          Builder(
+            builder: (context) => Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                context.tr('This device does not support sensor configuration.'),
+              ),
+            ),
           ),
         ];
       });
@@ -440,18 +461,24 @@ class _SensorConfigurationDeviceRowState
             onSaved: _refreshProfiles,
           ),
           const Divider(),
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('Could not load saved profiles. Please try again.'),
+          Builder(
+            builder: (context) => Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                context.tr('Could not load saved profiles. Please try again.'),
+              ),
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: _refreshProfiles,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Retry'),
+          Builder(
+            builder: (context) => Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _refreshProfiles,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(context.tr('Retry')),
+                ),
               ),
             ),
           ),
@@ -488,10 +515,14 @@ class _SensorConfigurationDeviceRowState
 
     if (profileKeys.isEmpty) {
       content.add(
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text(
-            'No profiles saved yet. Save current settings above, then tap a profile to load as current.',
+        Builder(
+          builder: (context) => Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              context.tr(
+                'No profiles saved yet. Save current settings above, then tap a profile to load as current.',
+              ),
+            ),
           ),
         ),
       );
@@ -561,19 +592,23 @@ class _SensorConfigurationDeviceRowState
               ProfileApplicationState.none => null,
             };
 
-            final subtitle = switch (state) {
-              ProfileApplicationState.selected => 'Selected, not applied',
-              ProfileApplicationState.applied => widget.pairedProvider == null
-                  ? 'Applied on device'
-                  : 'Applied on both devices',
-              ProfileApplicationState.mixed =>
-                'Mixed state across paired devices',
-              ProfileApplicationState.none => isBuiltIn
-                  ? 'Built-in default profile'
-                  : isDeviceScoped
-                      ? 'Tap to load as current'
-                      : 'Legacy shared profile',
-            };
+            final displayTitle =
+                isBuiltIn ? context.tr(_builtInOffProfileTitle) : title;
+            final subtitle = context.tr(
+              switch (state) {
+                ProfileApplicationState.selected => 'Selected, not applied',
+                ProfileApplicationState.applied => widget.pairedProvider == null
+                    ? 'Applied on device'
+                    : 'Applied on both devices',
+                ProfileApplicationState.mixed =>
+                  'Mixed state across paired devices',
+                ProfileApplicationState.none => isBuiltIn
+                    ? 'Built-in default profile'
+                    : isDeviceScoped
+                        ? 'Tap to load as current'
+                        : 'Legacy shared profile',
+              },
+            );
 
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
@@ -586,9 +621,9 @@ class _SensorConfigurationDeviceRowState
                         ? colorScheme.onSurfaceVariant
                         : stateColor,
                   ),
-                  title: PlatformText(title, style: titleStyle),
+                  title: PlatformText(displayTitle, style: titleStyle),
                   subtitle: PlatformText(subtitle),
-                  onTap: () => _loadProfile(key: key, title: title),
+                  onTap: () => _loadProfile(key: key, title: displayTitle),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -597,7 +632,7 @@ class _SensorConfigurationDeviceRowState
                       PlatformIconButton(
                         icon: const Icon(Icons.more_horiz),
                         onPressed: () =>
-                            _showProfileActions(key: key, title: title),
+                            _showProfileActions(key: key, title: displayTitle),
                       ),
                     ],
                   ),
@@ -620,9 +655,9 @@ class _SensorConfigurationDeviceRowState
       padding: EdgeInsets.zero,
       dividerHeight: 1,
       labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-      tabs: const [
-        Tab(text: 'Current'),
-        Tab(text: 'Profiles'),
+      tabs: [
+        Tab(text: context.tr('Current')),
+        Tab(text: context.tr('Profiles')),
       ],
     );
   }
@@ -631,6 +666,7 @@ class _SensorConfigurationDeviceRowState
     required String key,
     required String title,
   }) async {
+    if (_captureLocked) return;
     final keyMatches = await _ensureProfileKeyMatchesCurrentDevice(
       key: key,
       profileTitle: title,
@@ -640,14 +676,14 @@ class _SensorConfigurationDeviceRowState
     }
 
     final config = await _loadProfileConfiguration(key);
-    if (!mounted) return;
+    if (!mounted || _captureLocked) return;
 
     final provider = context.read<SensorConfigurationProvider>();
     final result = await provider.restoreFromJson(config);
     SensorConfigurationRestoreResult? pairedResult;
     final pairedProvider = widget.pairedProvider;
     final pairedDevice = widget.pairedDevice;
-    if (pairedProvider != null && pairedDevice != null) {
+    if (!_captureLocked && pairedProvider != null && pairedDevice != null) {
       final mirroredConfig = _isBuiltInProfileKey(key)
           ? _buildBuiltInOffProfileConfig(pairedDevice)
           : SensorProfileService.buildMirroredProfileConfig(
@@ -668,16 +704,19 @@ class _SensorConfigurationDeviceRowState
       await showPlatformDialog<void>(
         context: context,
         builder: (dialogContext) => PlatformAlertDialog(
-          title: const Text('Profile error'),
+          title: Text(dialogContext.tr('Profile error')),
           content: Text(
-            pairedResult == null
-                ? 'No compatible values from "$title" could be restored for this device.'
-                : 'Profile "$title" could not be restored on both paired devices.',
+            dialogContext.trFormat(
+              pairedResult == null
+                  ? 'No compatible values from "{title}" could be restored for this device.'
+                  : 'Profile "{title}" could not be restored on both paired devices.',
+              {'title': title},
+            ),
           ),
           actions: [
             PlatformDialogAction(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
+              child: Text(dialogContext.tr('OK')),
             ),
           ],
         ),
@@ -693,13 +732,23 @@ class _SensorConfigurationDeviceRowState
       final skippedTotal =
           result.skippedCount + result.unknownConfigCount + pairedSkipped;
       _showSnackBar(
-        'Loaded "$title" (${result.restoredCount + (pairedResult?.restoredCount ?? 0)} restored, $skippedTotal skipped). Tap "Apply Profiles" to push.',
+        context.trFormat(
+          'Loaded "{title}" ({restored} restored, {skipped} skipped). Tap "Apply Profiles" to push.',
+          {
+            'title': title,
+            'restored': result.restoredCount + (pairedResult?.restoredCount ?? 0),
+            'skipped': skippedTotal,
+          },
+        ),
         type: AppToastType.warning,
         icon: Icons.rule_rounded,
       );
     } else {
       _showSnackBar(
-        'Loaded profile "$title". Tap "Apply Profiles" at the bottom to push to hardware.',
+        context.trFormat(
+          'Loaded profile "{title}". Tap "Apply Profiles" at the bottom to push to hardware.',
+          {'title': title},
+        ),
         type: AppToastType.info,
         icon: Icons.download_done_rounded,
       );
@@ -715,7 +764,10 @@ class _SensorConfigurationDeviceRowState
   }) async {
     if (_isBuiltInProfileKey(key)) {
       _showSnackBar(
-        'Built-in profile "$title" cannot be overwritten.',
+        context.trFormat(
+          'Built-in profile "{title}" cannot be overwritten.',
+          {'title': title},
+        ),
         type: AppToastType.info,
         icon: Icons.info_outline_rounded,
       );
@@ -739,7 +791,10 @@ class _SensorConfigurationDeviceRowState
     if (!mounted) return;
     _profileConfigFutures.remove(key);
     _showSnackBar(
-      'Updated profile "$title" with current settings.',
+      context.trFormat(
+        'Updated profile "{title}" with current settings.',
+        {'title': title},
+      ),
       type: AppToastType.success,
       icon: Icons.check_circle_outline_rounded,
     );
@@ -752,7 +807,10 @@ class _SensorConfigurationDeviceRowState
   }) async {
     if (_isBuiltInProfileKey(key)) {
       _showSnackBar(
-        'Built-in profile "$title" cannot be deleted.',
+        context.trFormat(
+          'Built-in profile "{title}" cannot be deleted.',
+          {'title': title},
+        ),
         type: AppToastType.info,
         icon: Icons.lock_outline_rounded,
       );
@@ -774,7 +832,7 @@ class _SensorConfigurationDeviceRowState
     if (!mounted) return;
     _profileConfigFutures.remove(key);
     _showSnackBar(
-      'Deleted profile "$title".',
+      context.trFormat('Deleted profile "{title}".', {'title': title}),
       type: AppToastType.success,
       icon: Icons.delete_outline_rounded,
     );
@@ -797,7 +855,7 @@ class _SensorConfigurationDeviceRowState
               for (final action in actions)
                 ListTile(
                   leading: Icon(action.icon),
-                  title: Text(action.label),
+                  title: Text(sheetContext.tr(action.label)),
                   onTap: () => _runProfileActionFromSheet(
                     sheetContext: sheetContext,
                     action: action,
@@ -816,12 +874,12 @@ class _SensorConfigurationDeviceRowState
                   sheetContext: sheetContext,
                   action: action,
                 ),
-                child: Text(action.label),
+                child: Text(sheetContext.tr(action.label)),
               ),
           ],
           cancelButton: CupertinoActionSheetAction(
             onPressed: () => Navigator.of(sheetContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(sheetContext.tr('Cancel')),
           ),
         ),
       ),
@@ -885,7 +943,7 @@ class _SensorConfigurationDeviceRowState
 
     if (!widget.device.hasCapability<SensorConfigurationManager>()) {
       _showSnackBar(
-        'Profile details are unavailable for this device.',
+        context.tr('Profile details are unavailable for this device.'),
         type: AppToastType.warning,
         icon: Icons.info_outline_rounded,
       );
@@ -977,7 +1035,7 @@ class _SensorConfigurationDeviceRowState
                       ),
                       const SizedBox(width: 8),
                       IconButton(
-                        tooltip: 'Close',
+                        tooltip: sheetContext.tr('Close'),
                         onPressed: () => Navigator.of(sheetContext).pop(),
                         icon: const Icon(Icons.close_rounded, size: 20),
                       ),
@@ -987,10 +1045,14 @@ class _SensorConfigurationDeviceRowState
                 const Divider(height: 1),
                 Expanded(
                   child: details.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Padding(
-                            padding: EdgeInsets.all(16),
-                            child: Text('This profile has no saved settings.'),
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              sheetContext.tr(
+                                'This profile has no saved settings.',
+                              ),
+                            ),
                           ),
                         )
                       : ListView.builder(
@@ -1124,15 +1186,20 @@ class _SensorConfigurationDeviceRowState
     final bool? confirmed = await showPlatformDialog<bool>(
       context: context,
       builder: (dialogContext) => PlatformAlertDialog(
-        title: const Text('Delete profile?'),
-        content: Text('Delete "$title" permanently?'),
+        title: Text(dialogContext.tr('Delete profile?')),
+        content: Text(
+          dialogContext.trFormat(
+            'Delete "{title}" permanently?',
+            {'title': title},
+          ),
+        ),
         actions: [
           PlatformDialogAction(
-            child: const Text('Cancel'),
+            child: Text(dialogContext.tr('Cancel')),
             onPressed: () => Navigator.of(dialogContext).pop(false),
           ),
           PlatformDialogAction(
-            child: const Text('Delete'),
+            child: Text(dialogContext.tr('Delete')),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],
@@ -1145,17 +1212,20 @@ class _SensorConfigurationDeviceRowState
     final bool? confirmed = await showPlatformDialog<bool>(
       context: context,
       builder: (dialogContext) => PlatformAlertDialog(
-        title: const Text('Overwrite profile?'),
+        title: Text(dialogContext.tr('Overwrite profile?')),
         content: Text(
-          'Replace profile "$title" with current settings from this device?',
+          dialogContext.trFormat(
+            'Replace profile "{title}" with current settings from this device?',
+            {'title': title},
+          ),
         ),
         actions: [
           PlatformDialogAction(
-            child: const Text('Cancel'),
+            child: Text(dialogContext.tr('Cancel')),
             onPressed: () => Navigator.of(dialogContext).pop(false),
           ),
           PlatformDialogAction(
-            child: const Text('Overwrite'),
+            child: Text(dialogContext.tr('Overwrite')),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],

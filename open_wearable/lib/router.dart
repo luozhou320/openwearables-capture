@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
 import 'package:open_wearable/models/app_upgrade_registry.dart';
+import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
 import 'package:open_wearable/widgets/devices/connect_devices_page.dart';
 import 'package:open_wearable/widgets/devices/device_detail/device_detail_page.dart';
+import 'package:open_wearable/widgets/devices/elastech_ble_diagnostic_page.dart';
 import 'package:open_wearable/widgets/fota/firmware_update.dart';
 import 'package:open_wearable/widgets/fota/fota_slots_page.dart';
 import 'package:open_wearable/widgets/fota/fota_warning_page.dart';
@@ -76,12 +78,14 @@ int _parseHomeSectionIndex(String? tabParam) {
     case 'sensors':
       return 2;
     case 'apps':
-      return 3;
+      // Apps are temporarily hidden; keep old links on a useful section.
+      return 0;
     case 'settings':
-      return 4;
+      return 3;
     default:
       final parsed = int.tryParse(tabParam);
-      if (parsed == null || parsed < 0 || parsed > 4) {
+      if (parsed == 4) return 3; // Legacy Settings index.
+      if (parsed == null || parsed < 0 || parsed > 3) {
         return 0;
       }
       return parsed;
@@ -117,6 +121,18 @@ final GoRouter router = GoRouter(
       path: '/connect-devices',
       name: 'connect-devices',
       builder: (context, state) => const ConnectDevicesPage(),
+    ),
+    GoRoute(
+      path: elastechDevicePath,
+      builder: (context, state) => const ElasTechDevicePage(),
+    ),
+    GoRoute(
+      path: elastechBleDiagnosticPath,
+      builder: (context, state) => const ElasTechBleDiagnosticPage(),
+    ),
+    GoRoute(
+      path: polarH10DevicePath,
+      builder: (context, state) => const PolarH10DevicePage(),
     ),
     GoRoute(
       path: '/device-detail',

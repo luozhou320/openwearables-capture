@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/widget_previews.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../models/labels/label.dart';
@@ -15,18 +16,25 @@ class LabelGroupDropdown extends StatelessWidget {
       builder: (context, provider, _) {
         final groups = provider.labelGroups;
         final selectedGroup = provider.selectedLabelGroup;
+        final effectiveSelected =
+            selectedGroup != null && groups.contains(selectedGroup)
+                ? selectedGroup
+                : null;
 
         return DropdownButtonFormField<LabelGroup?>(
-          key: ValueKey(selectedGroup?.name ?? 'no-label-group'),
-          initialValue: selectedGroup,
-          decoration: const InputDecoration(
-            hintText: 'Label group',
-            border: OutlineInputBorder(),
+          key: ValueKey(
+            '${effectiveSelected?.name ?? 'no-label-group'}|${groups.map((g) => g.name).join(',')}',
+          ),
+          initialValue: effectiveSelected,
+          isExpanded: true,
+          decoration: InputDecoration(
+            hintText: context.tr('Label group'),
+            border: const OutlineInputBorder(),
           ),
           items: [
-            const DropdownMenuItem(
+            DropdownMenuItem(
               value: null,
-              child: Text('No Labels'),
+              child: Text(context.tr('No Labels')),
             ),
             ...groups.map(
               (group) => DropdownMenuItem(

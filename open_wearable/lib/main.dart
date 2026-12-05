@@ -3,18 +3,23 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart' hide logger;
 import 'package:universal_ble/universal_ble.dart';
 import 'package:open_wearable/models/app_background_execution_bridge.dart';
 import 'package:open_wearable/models/app_launch_session.dart';
+import 'package:open_wearable/models/app_locale_settings.dart';
 import 'package:open_wearable/models/app_shutdown_settings.dart';
 import 'package:open_wearable/models/app_upgrade_coordinator.dart';
 import 'package:open_wearable/models/app_upgrade_highlight.dart';
 import 'package:open_wearable/models/auto_connect_preferences.dart';
 import 'package:open_wearable/models/connector_settings.dart';
+import 'package:open_wearable/models/elastech_ble_diagnostic.dart';
 import 'package:open_wearable/models/labels/label_sensor.dart';
+import 'package:open_wearable/models/lan_preview/lan_preview_controller_facade.dart';
 import 'package:open_wearable/models/log_file_manager.dart';
 import 'package:open_wearable/models/fota_post_update_verification.dart';
 import 'package:open_wearable/models/permissions_helper.dart';
@@ -37,14 +42,33 @@ import 'package:open_wearable/widgets/onboarding/permissions_onboarding_page.dar
 import 'models/bluetooth_auto_connector.dart';
 import 'models/logger.dart';
 import 'view_models/app_banner_controller.dart';
+import 'view_models/capture_timer_controller.dart';
 import 'view_models/label_provider.dart';
 import 'view_models/label_group_provider.dart';
 import 'view_models/wearables_provider.dart';
+
+SensorRecorderProvider _createRecorder(
+  ElasTechBleDiagnosticController elastechBleInput,
+) {
+  final recorder = SensorRecorderProvider(elastechBleInput: elastechBleInput);
+  unawaited(recorder.loadResearchParticipants());
+  return recorder;
+}
 
 const bool _isAppStorePreview = bool.fromEnvironment('APP_STORE_PREVIEW');
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Isolate BLE GATT queues per connected peripheral so a slow or dropped read
+  // on one device never blocks recording startup on another device.
+  UniversalBle.queueType = QueueType.perDevice;
+  await AppLocaleSettings.initialize();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      ['Polar BLE SDK'],
+      await rootBundle.loadString('assets/licenses/Polar_SDK_License.txt'),
+    );
+  });
   LogFileManager logFileManager = await LogFileManager.create();
   final wearableConnector = WearableConnector();
   initOpenWearableLogger(logFileManager.libLogger);
@@ -64,6 +88,9 @@ void main() async {
       providers: [
         ChangeNotifierProvider(create: (context) => WearablesProvider()),
         ChangeNotifierProvider(
+          create: (context) => ElasTechBleDiagnosticController(),
+        ),
+        ChangeNotifierProvider(
           create: (context) => FirmwareUpdateRequestProvider(),
         ),
         ChangeNotifierProvider(
@@ -78,14 +105,24 @@ void main() async {
         ),
         ChangeNotifierProxyProvider2<WearablesProvider, LabelGroupProvider,
             SensorRecorderProvider>(
-          create: (context) => SensorRecorderProvider(),
+          create: (context) => _createRecorder(
+            context.read<ElasTechBleDiagnosticController>(),
+          ),
           update: (
             context,
             wearablesProvider,
             labelGroupProvider,
             recorderProvider,
           ) {
-            final provider = recorderProvider ?? SensorRecorderProvider();
+            final provider = recorderProvider ??
+                _createRecorder(
+                  context.read<ElasTechBleDiagnosticController>(),
+                );
+            provider.sensorConfigurationsForCapture = () => {
+                  for (final entry
+                      in wearablesProvider.sensorConfigurationProviders.entries)
+                    entry.key.deviceId: entry.value,
+                };
             final labelGroup = labelGroupProvider.selectedLabelGroup;
             final wearables = [...wearablesProvider.wearables];
             if (labelGroup != null) {
@@ -104,6 +141,34 @@ void main() async {
               wearables,
             );
             return provider;
+          },
+        ),
+        ChangeNotifierProxyProvider<SensorRecorderProvider,
+            CaptureTimerController>(
+          create: (_) => CaptureTimerController(),
+          update: (_, recorder, controller) {
+            final timer = controller ?? CaptureTimerController();
+            timer.bindRecorder(recorder);
+            return timer;
+          },
+        ),
+        ChangeNotifierProxyProvider3<WearablesProvider, SensorRecorderProvider,
+            ElasTechBleDiagnosticController, LanPreviewController>(
+          create: (context) => LanPreviewController(),
+          update: (
+            context,
+            wearablesProvider,
+            recorderProvider,
+            elastech,
+            lanPreview,
+          ) {
+            final controller = lanPreview ?? LanPreviewController();
+            controller.updateSources(
+              wearablesProvider: wearablesProvider,
+              recorderProvider: recorderProvider,
+              elastech: elastech,
+            );
+            return controller;
           },
         ),
         Provider.value(value: wearableConnector),
@@ -165,6 +230,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // Read provider without listening, allowed in initState with Provider
     _wearablesProvider = context.read<WearablesProvider>();
     _sensorRecorderProvider = context.read<SensorRecorderProvider>();
+    _wearablesProvider.clockWritesBlocked =
+        () => _sensorRecorderProvider.isRecordingLocked;
 
     _unsupportedFirmwareSub =
         _wearablesProvider.unsupportedFirmwareStream.listen((evt) {
@@ -1018,15 +1085,20 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         materialLightTheme: AppTheme.lightTheme(),
         materialDarkTheme: AppTheme.darkTheme(),
         themeMode: ThemeMode.light,
-        builder: (context) => GlobalAppBannerOverlay(
-          child: PlatformApp.router(
-            routerConfig: router,
-            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-              DefaultMaterialLocalizations.delegate,
-              DefaultWidgetsLocalizations.delegate,
-              DefaultCupertinoLocalizations.delegate,
-            ],
-            title: 'OpenWearables',
+        builder: (context) => ValueListenableBuilder<Locale>(
+          valueListenable: AppLocaleSettings.localeListenable,
+          builder: (context, locale, _) => GlobalAppBannerOverlay(
+            child: PlatformApp.router(
+              routerConfig: router,
+              locale: locale,
+              supportedLocales: AppLocaleSettings.supportedLocales,
+              localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              title: 'OpenWearables',
+            ),
           ),
         ),
       ),

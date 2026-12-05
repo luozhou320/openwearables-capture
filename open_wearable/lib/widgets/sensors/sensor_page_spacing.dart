@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:open_wearable/view_models/capture_timer_controller.dart';
+import 'package:open_wearable/widgets/sensors/values/floating_capture_dock.dart';
+import 'package:provider/provider.dart';
 
 /// Shared spacing scale for the Sensors page tabs.
 class SensorPageSpacing {
@@ -8,7 +11,11 @@ class SensorPageSpacing {
   static const EdgeInsets pagePadding = EdgeInsets.all(10);
   static EdgeInsets pagePaddingWithBottomInset(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return EdgeInsets.fromLTRB(10, 10, 10, 10 + bottomInset);
+    final hasFloatingDock =
+        context.watch<CaptureTimerController?>()?.isRecording ?? false;
+    final dockInset =
+        hasFloatingDock ? FloatingCaptureDock.collapsedClearance : 0.0;
+    return EdgeInsets.fromLTRB(10, 10, 10, 10 + bottomInset + dockInset);
   }
 
   static const EdgeInsets pageHeaderPadding =

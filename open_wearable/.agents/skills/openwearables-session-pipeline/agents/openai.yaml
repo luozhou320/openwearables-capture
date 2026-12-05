@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenWearables Session Pipeline"
+  short_description: "Collect, decode, align, and plot sensor sessions"
+  default_prompt: "Use $openwearables-session-pipeline to collect both OpenEarable SD cards with the S24 Ultra session, parse the signals, and save analysis figures."

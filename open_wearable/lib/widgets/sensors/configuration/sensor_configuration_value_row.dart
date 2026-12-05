@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/view_models/sensor_configuration_provider.dart';
 import 'package:open_wearable/widgets/sensors/configuration/sensor_configuration_detail_view.dart';
 import 'package:provider/provider.dart';
@@ -133,7 +134,7 @@ class SensorConfigurationValueRow extends StatelessWidget {
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
-                    sensorConfiguration.name,
+                    context.tr(sensorConfiguration.name),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
@@ -156,7 +157,7 @@ class SensorConfigurationValueRow extends StatelessWidget {
                 if (!isMixed) ...[
                   const SizedBox(width: 6),
                   _SamplingRatePill(
-                    label: _statusPillLabel(selectedValue, isOn: isOn),
+                    label: _statusPillLabel(context, selectedValue, isOn: isOn),
                     foreground: isOn
                         ? accentColor
                         : (isApplied
@@ -210,7 +211,7 @@ class SensorConfigurationValueRow extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  sensorConfiguration.name,
+                                  modalContext.tr(sensorConfiguration.name),
                                   style: Theme.of(modalContext)
                                       .textTheme
                                       .titleMedium
@@ -218,7 +219,9 @@ class SensorConfigurationValueRow extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Adjust data targets and sampling rate.',
+                                  modalContext.tr(
+                                    'Adjust data targets and sampling rate.',
+                                  ),
                                   style: Theme.of(modalContext)
                                       .textTheme
                                       .bodySmall
@@ -233,7 +236,7 @@ class SensorConfigurationValueRow extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           IconButton(
-                            tooltip: 'Close',
+                            tooltip: modalContext.tr('Close'),
                             onPressed: () => Navigator.of(modalContext).pop(),
                             icon: const Icon(Icons.close_rounded, size: 20),
                           ),
@@ -258,16 +261,17 @@ class SensorConfigurationValueRow extends StatelessWidget {
   }
 
   String _statusPillLabel(
+    BuildContext context,
     SensorConfigurationValue? value, {
     required bool isOn,
   }) {
     if (!isOn) {
-      return 'Off';
+      return context.tr('Off');
     }
     if (value is SensorFrequencyConfigurationValue) {
       return _formatFrequency(value.frequencyHz);
     }
-    return 'On';
+    return context.tr('On');
   }
 
   String _formatFrequency(double hz) {
@@ -442,7 +446,7 @@ class _MixedStatePill extends StatelessWidget {
           border: Border.all(color: colorScheme.error.withValues(alpha: 0.38)),
         ),
         child: Text(
-          'Mixed',
+          context.tr('Mixed'),
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: colorScheme.error,
                 fontWeight: FontWeight.w700,

@@ -9,12 +9,68 @@ import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_mode
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_storage_web.dart';
 
 import '../models/audio_input_source.dart';
+import '../models/capture_device_readiness.dart';
 import '../models/labels/label_sensor.dart';
 import '../models/logger.dart';
+import '../models/capture_telemetry.dart';
+import '../models/elastech_ble_diagnostic.dart';
+import '../models/polar_sdk_controller.dart';
+import '../models/research_participant.dart';
+import '../models/research_participant_registry.dart';
 import '../models/sensor_streams.dart';
 import 'audio_input_controller.dart';
+import 'sensor_configuration_provider.dart';
 
 class SensorRecorderProvider with ChangeNotifier {
+  Map<String, SensorConfigurationProvider> Function()?
+      sensorConfigurationsForCapture;
+  final CaptureTelemetry captureTelemetry = CaptureTelemetry();
+  final PolarSdkController polarSdk = PolarSdkController();
+  ResearchParticipant? get researchParticipant => null;
+
+  void setResearchParticipant(ResearchParticipant? participant) {
+    throw UnsupportedError(
+      'Research participant metadata requires native recording.',
+    );
+  }
+
+  ResearchParticipantRegistry get participants =>
+      const ResearchParticipantRegistry();
+  bool get isParticipantChangePending => false;
+  bool get isPreparing => false;
+  bool get isPrepared => true;
+  bool get preparationCancelRequested => false;
+  List<CaptureDeviceReadiness> get deviceReadiness => const [];
+  List<CaptureDeviceReadiness> get liveDeviceHealth => const [];
+  bool get allDevicesReady => true;
+  Future<void> prepareRecording({
+    bool captureElasTechBle = false,
+    bool replayDemo = false,
+  }) async {}
+  Future<void> cancelRecordingPreparation() async {}
+  String? get participantLoadError => null;
+  Future<void> loadResearchParticipants() async {}
+
+  Future<void> saveParticipantProfile(ResearchParticipantProfile profile) =>
+      _unsupportedParticipantChange();
+
+  Future<void> selectParticipantProfile(String? id) =>
+      _unsupportedParticipantChange();
+
+  Future<void> startParticipantVisit(double heightCm, double weightKg) =>
+      _unsupportedParticipantChange();
+
+  Future<void> resumeParticipantVisit() => _unsupportedParticipantChange();
+
+  Future<void> _unsupportedParticipantChange() async {
+    throw UnsupportedError(
+      'Research participant metadata requires native recording.',
+    );
+  }
+
+  bool get hasOfficialPolarInput => false;
+  bool get usesEarableSdStorage => false;
+  bool get isDemoSession => false;
   final Map<String, Wearable> _wearablesById = {};
   final Map<String, StreamSubscription<SensorValue>> _sensorSubscriptions = {};
   final Map<String, _WebRecordingSession> _sessions = {};
@@ -29,12 +85,21 @@ class SensorRecorderProvider with ChangeNotifier {
 
   bool get isRecording => _isRecording;
   bool get hasSensorsConnected => _hasSensorsConnected;
+  ElasTechBleDiagnosticController? get elastechBleInput => null;
+  bool get isRecordingLocked => _isRecording;
+  String? get researchCaptureStatus => null;
+
+  /// Research sync markers are available with the native BLE recorder.
+  void markResearchSyncEvent() {}
   String? get currentDirectory => _currentDirectory;
   DateTime? get recordingStart => _recordingStart;
+  // Browser recording does not yet use the native research session clock.
+  Duration? get sessionElapsed => null;
   List<AudioInputSource> get audioInputSources => _audioInput.sources;
   AudioInputSource? get selectedAudioInputSource => _audioInput.selectedSource;
   AudioInputSource? get appliedAudioInputSource => _audioInput.appliedSource;
   bool get isAudioInputEnabled => _audioInput.isEnabled;
+  bool get isAudioRecordingActive => _audioInput.isRecordingActive;
   bool get isAudioMonitoringActive => _audioInput.isMonitoringActive;
   bool get isAudioInputSelectionPending => _audioInput.hasPendingSelection;
   List<double> get waveformData => _audioInput.waveformData;
@@ -79,7 +144,14 @@ class SensorRecorderProvider with ChangeNotifier {
     return _audioInput.applySelectedSource();
   }
 
-  Future<void> startRecording(String dirname) async {
+  Future<void> startRecording(
+    String dirname, {
+    bool captureElasTechBle = false,
+    bool replayDemo = false,
+  }) async {
+    if (captureElasTechBle || replayDemo) {
+      throw UnsupportedError('ElasTech BLE capture requires Android.');
+    }
     if (_isRecording) {
       return;
     }
@@ -296,6 +368,8 @@ class SensorRecorderProvider with ChangeNotifier {
 
   @override
   void dispose() {
+    captureTelemetry.dispose();
+    polarSdk.dispose();
     _disposed = true;
     _audioInput.removeListener(_notifyListenersIfActive);
     _audioInput.dispose();

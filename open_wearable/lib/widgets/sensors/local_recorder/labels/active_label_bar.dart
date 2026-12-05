@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/widget_previews.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../models/labels/label.dart';
@@ -13,11 +14,13 @@ class ActiveLabelBar extends StatelessWidget {
     required this.labelGroup,
     required this.selectionEnabled,
     this.showNoLabelOption = false,
+    this.monochrome = false,
   });
 
   final LabelGroup labelGroup;
   final bool selectionEnabled;
   final bool showNoLabelOption;
+  final bool monochrome;
 
   @override
   Widget build(BuildContext context) {
@@ -31,11 +34,12 @@ class ActiveLabelBar extends StatelessWidget {
           children: [
             if (showNoLabelOption)
               _LabelChip(
-                name: 'No Label',
+                name: context.tr('No Label'),
                 color: null,
                 selected: selectionEnabled && labelProvider.activeLabel == null,
                 enabled: selectionEnabled,
                 onTap: () => labelProvider.setActiveLabel(null),
+                monochrome: monochrome,
               ),
             ...labelGroup.labels.map((label) {
               final bool isActive = label == labelProvider.activeLabel;
@@ -47,6 +51,7 @@ class ActiveLabelBar extends StatelessWidget {
                 onTap: () => labelProvider.setActiveLabel(
                   isActive ? null : label,
                 ),
+                monochrome: monochrome,
               );
             }),
           ],
@@ -63,6 +68,7 @@ class _LabelChip extends StatelessWidget {
     required this.selected,
     required this.enabled,
     required this.onTap,
+    required this.monochrome,
   });
 
   final String name;
@@ -70,24 +76,30 @@ class _LabelChip extends StatelessWidget {
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
+  final bool monochrome;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final labelColor = color;
-    final contrastColor = labelColor == null
-        ? colorScheme.onSecondaryContainer
-        : labelColor.computeLuminance() > 0.5
-            ? Colors.black
-            : Colors.white;
+    final labelColor = monochrome ? null : color;
+    final contrastColor = monochrome && selected
+        ? colorScheme.onPrimary
+        : labelColor == null
+            ? colorScheme.onSecondaryContainer
+            : labelColor.computeLuminance() > 0.5
+                ? Colors.black
+                : Colors.white;
     final backgroundColor = selected
-        ? labelColor ?? colorScheme.secondaryContainer
-        : labelColor?.withValues(alpha: 0.14) ??
-            colorScheme.surfaceContainerHighest;
+        ? monochrome
+            ? colorScheme.primary
+            : labelColor ?? colorScheme.secondaryContainer
+        : colorScheme.surfaceContainerHighest;
     final foregroundColor = selected ? contrastColor : colorScheme.onSurface;
     final borderColor = selected
-        ? labelColor ?? colorScheme.secondary
-        : labelColor?.withValues(alpha: 0.72) ?? colorScheme.outlineVariant;
+        ? monochrome
+            ? colorScheme.primary
+            : labelColor ?? colorScheme.secondary
+        : colorScheme.outlineVariant;
 
     return Material(
       color: Colors.transparent,
@@ -99,7 +111,8 @@ class _LabelChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: ShapeDecoration(
             color: backgroundColor,
             shape: StadiumBorder(
@@ -140,12 +153,17 @@ class _LabelChip extends StatelessWidget {
                         ),
                 ),
               ),
-              const SizedBox(width: 4),
-              Text(
-                name,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: foregroundColor,
-                    ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: foregroundColor,
+                      ),
+                ),
               ),
             ],
           ),

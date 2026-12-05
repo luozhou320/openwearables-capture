@@ -26,26 +26,41 @@ class _Manager implements WearableManager {
   final connectionOptions = <Set<ConnectionOption>>[];
   bool failRight = true;
   int scanStarts = 0;
+  int scanStops = 0;
   @override
   Stream<Wearable> get connectStream => connections.stream;
   @override
   Stream<DiscoveredDevice> get scanStream => scans.stream;
   @override
-  Future<void> startScan({bool checkAndRequestPermissions = true}) async { scanStarts++; }
+  Future<void> startScan({bool checkAndRequestPermissions = true}) async {
+    scanStarts++;
+  }
+
   @override
-  Future<List<DiscoveredDevice>> getSystemDevices(
-          {bool checkAndRequestPermissions = true,}) async =>
+  Future<void> stopScan({bool force = false}) async {
+    scanStops++;
+  }
+
+  @override
+  Future<List<DiscoveredDevice>> getSystemDevices({
+    bool checkAndRequestPermissions = true,
+  }) async =>
       ['left', 'right', 'unrelated']
-          .map((id) => DiscoveredDevice(
+          .map(
+            (id) => DiscoveredDevice(
               id: id,
               name: id == 'unrelated' ? 'Unknown' : 'OpenEarable',
               manufacturerData: Uint8List(0),
               rssi: -50,
-              serviceUuids: [],),)
+              serviceUuids: [],
+            ),
+          )
           .toList();
   @override
-  Future<Wearable> connectToDevice(DiscoveredDevice device,
-      {Set<ConnectionOption> options = const {},}) async {
+  Future<Wearable> connectToDevice(
+    DiscoveredDevice device, {
+    Set<ConnectionOption> options = const {},
+  }) async {
     attempts.add(device.id);
     connectionOptions.add(options);
     if (device.id == 'right' && failRight) throw Exception('already connected');
@@ -70,8 +85,9 @@ void main() {
     // The macOS test host queries Universal BLE permissions through Pigeon.
     tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
       const BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.universal_ble.UniversalBlePlatformChannel.hasPermissions',
-          StandardMessageCodec(),),
+        'dev.flutter.pigeon.universal_ble.UniversalBlePlatformChannel.hasPermissions',
+        StandardMessageCodec(),
+      ),
       (_) async => <Object?>[true],
     );
     SharedPreferences.setMockInitialValues({
@@ -84,24 +100,30 @@ void main() {
     final manager = _Manager();
     final delivered = <String>[];
     final connector = BluetoothAutoConnector(
-        navStateGetter: () => null,
-        wearableManager: manager,
-        prefsFuture: Future.value(prefs),
-        connectedWearables: () => manager.connected.values,
-        onWearableConnected: (wearable) => delivered.add(wearable.deviceId),);
+      navStateGetter: () => null,
+      wearableManager: manager,
+      prefsFuture: Future.value(prefs),
+      connectedWearables: () => manager.connected.values,
+      onWearableConnected: (wearable) => delivered.add(wearable.deviceId),
+    );
     connector.start();
     await tester.pump();
     await tester.pump(const Duration(seconds: 3));
     expect(delivered, ['left']);
     final scanStarts = manager.scanStarts;
     await tester.pump(const Duration(seconds: 3));
-    expect(manager.scanStarts, scanStarts); // system retry must not restart an active scan
+    expect(manager.scanStarts,
+        scanStarts); // system retry must not restart an active scan
     manager.failRight = false;
     await tester.pump(const Duration(seconds: 3));
     expect(delivered, ['left', 'right']);
+    expect(manager.scanStops, greaterThan(0));
     expect(manager.attempts.where((id) => id == 'left'), hasLength(1));
     expect(manager.attempts, isNot(contains('unrelated')));
-    expect(manager.connectionOptions.every((options) => options.single is ConnectedViaSystem), isTrue);
+    expect(
+        manager.connectionOptions
+            .every((options) => options.single is ConnectedViaSystem),
+        isTrue);
     final attemptsBeforeRestart = manager.attempts.length;
     connector.start(); // duplicate powered-on notification
     await tester.pump();

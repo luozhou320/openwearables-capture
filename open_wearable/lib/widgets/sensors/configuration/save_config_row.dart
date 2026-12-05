@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/widgets/app_toast.dart';
 import 'package:provider/provider.dart';
 
@@ -65,7 +66,7 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
                     });
                   },
                   onTapOutside: (_) => FocusScope.of(context).unfocus(),
-                  hintText: 'Profile name',
+                  hintText: context.tr('Profile name'),
                 ),
               ),
               const SizedBox(width: 12),
@@ -77,13 +78,15 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
                     )
                   : PlatformElevatedButton(
                       onPressed: _saveConfiguration,
-                      child: const Text('Save Profile'),
+                      child: Text(context.tr('Save Profile')),
                     ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'Save current settings as a reusable profile for this device.',
+            context.tr(
+              'Save current settings as a reusable profile for this device.',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -95,15 +98,18 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
     final String profileName = _configName.trim();
     if (profileName.isEmpty) {
       await _showInfoDialog(
-        title: 'Profile name required',
-        message: 'Enter a profile name before saving.',
+        title: context.tr('Profile name required'),
+        message: context.tr('Enter a profile name before saving.'),
       );
       return;
     }
     if (_isReservedProfileName(profileName)) {
       await _showInfoDialog(
-        title: 'Reserved profile name',
-        message: '"$profileName" is reserved and cannot be overwritten.',
+        title: context.tr('Reserved profile name'),
+        message: context.trFormat(
+          '"{name}" is reserved and cannot be overwritten.',
+          {'name': profileName},
+        ),
       );
       return;
     }
@@ -123,9 +129,11 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
       );
       if (reservedDuplicate != null) {
         await _showInfoDialog(
-          title: 'Profile already exists',
-          message:
-              'These settings already exist as "$reservedDuplicate". This built-in profile cannot be renamed or overwritten.',
+          title: context.tr('Profile already exists'),
+          message: context.trFormat(
+            'These settings already exist as "{name}". This built-in profile cannot be renamed or overwritten.',
+            {'name': context.tr(reservedDuplicate)},
+          ),
         );
         return;
       }
@@ -153,7 +161,13 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
         }
         FocusScope.of(context).unfocus();
         _showToast(
-          'Renamed profile "${duplicateSettingsMatch.displayName}" to "$profileName".',
+          context.trFormat(
+            'Renamed profile "{existing}" to "{requested}".',
+            {
+              'existing': duplicateSettingsMatch.displayName,
+              'requested': profileName,
+            },
+          ),
         );
         widget.onSaved?.call();
         return;
@@ -187,14 +201,14 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
 
       if (!mounted) return;
       FocusScope.of(context).unfocus();
-      _showToast('Saved profile "$profileName".');
+      _showToast(context.trFormat('Saved profile "{name}".', {'name': profileName}));
       widget.onSaved?.call();
     } catch (e) {
       logger.e('Failed to save sensor profile: $e');
       if (!mounted) return;
       await _showInfoDialog(
-        title: 'Save failed',
-        message: 'Could not save this profile. Please try again.',
+        title: context.tr('Save failed'),
+        message: context.tr('Could not save this profile. Please try again.'),
       );
     } finally {
       if (mounted) {
@@ -209,17 +223,20 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
     final bool? confirmed = await showPlatformDialog<bool>(
       context: context,
       builder: (dialogContext) => PlatformAlertDialog(
-        title: const Text('Overwrite profile?'),
+        title: Text(dialogContext.tr('Overwrite profile?')),
         content: Text(
-          'A profile named "$profileName" already exists for this device name.',
+          dialogContext.trFormat(
+            'A profile named "{name}" already exists for this device name.',
+            {'name': profileName},
+          ),
         ),
         actions: [
           PlatformDialogAction(
-            child: const Text('Cancel'),
+            child: Text(dialogContext.tr('Cancel')),
             onPressed: () => Navigator.of(dialogContext).pop(false),
           ),
           PlatformDialogAction(
-            child: const Text('Overwrite'),
+            child: Text(dialogContext.tr('Overwrite')),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],
@@ -236,18 +253,24 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
     final action = await showPlatformDialog<_DuplicateSettingsAction>(
       context: context,
       builder: (dialogContext) => PlatformAlertDialog(
-        title: const Text('Profile already exists'),
+        title: Text(dialogContext.tr('Profile already exists')),
         content: Text(
-          'A profile named "$existingProfileName" already uses these settings. Rename that existing profile to "$requestedProfileName", or cancel.',
+          dialogContext.trFormat(
+            'A profile named "{existing}" already uses these settings. Rename that existing profile to "{requested}", or cancel.',
+            {
+              'existing': existingProfileName,
+              'requested': requestedProfileName,
+            },
+          ),
         ),
         actions: [
           PlatformDialogAction(
-            child: const Text('Cancel'),
+            child: Text(dialogContext.tr('Cancel')),
             onPressed: () => Navigator.of(dialogContext)
                 .pop(_DuplicateSettingsAction.cancel),
           ),
           PlatformDialogAction(
-            child: const Text('Change name'),
+            child: Text(dialogContext.tr('Change name')),
             onPressed: () => Navigator.of(dialogContext).pop(
               _DuplicateSettingsAction.renameExisting,
             ),
@@ -463,7 +486,7 @@ class _SaveConfigRowState extends State<SaveConfigRow> {
         content: Text(message),
         actions: [
           PlatformDialogAction(
-            child: const Text('OK'),
+            child: Text(dialogContext.tr('OK')),
             onPressed: () => Navigator.of(dialogContext).pop(),
           ),
         ],

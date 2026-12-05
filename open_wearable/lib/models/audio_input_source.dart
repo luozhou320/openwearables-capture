@@ -63,6 +63,13 @@ AudioInputSourceKind classifyAudioInputSourceLabel(String label) {
       normalized.contains('wearable')) {
     return AudioInputSourceKind.wearable;
   }
+  if (normalized.contains('usb') ||
+      normalized.contains('wired') ||
+      normalized.contains('external') ||
+      normalized.contains('line in') ||
+      normalized.contains('dji')) {
+    return AudioInputSourceKind.external;
+  }
   if (normalized.contains('bluetooth') ||
       normalized.contains('ble') ||
       normalized.contains('headset') ||
@@ -75,10 +82,43 @@ AudioInputSourceKind classifyAudioInputSourceLabel(String label) {
       normalized.contains('internal')) {
     return AudioInputSourceKind.builtIn;
   }
-  if (normalized.contains('usb') ||
-      normalized.contains('external') ||
-      normalized.contains('line in')) {
-    return AudioInputSourceKind.external;
+  return AudioInputSourceKind.unknown;
+}
+
+/// Classifies a platform audio input using both its label and Android type prefix.
+///
+/// `record_android` encodes Android `AudioDeviceInfo.type` in the `id` prefix
+/// (`"<type>:<address>"`, e.g. `11:`/`12:`/`22:` for USB inputs, `7:`/`8:`/`26:`
+/// for Bluetooth, `15:` for built-in mic).
+AudioInputSourceKind classifyAudioInputSource({
+  required String id,
+  required String label,
+}) {
+  final fromLabel = classifyAudioInputSourceLabel(label);
+  if (fromLabel != AudioInputSourceKind.unknown) {
+    return fromLabel;
+  }
+  final colonIndex = id.indexOf(':');
+  if (colonIndex > 0) {
+    final androidType = int.tryParse(id.substring(0, colonIndex));
+    switch (androidType) {
+      case 11: // TYPE_USB_DEVICE
+      case 12: // TYPE_USB_ACCESSORY
+      case 22: // TYPE_USB_HEADSET
+      case 3: // TYPE_WIRED_HEADSET
+      case 5: // TYPE_LINE_ANALOG
+      case 6: // TYPE_LINE_DIGITAL
+      case 19: // TYPE_AUX_LINE
+        return AudioInputSourceKind.external;
+      case 7: // TYPE_BLUETOOTH_SCO
+      case 8: // TYPE_BLUETOOTH_A2DP
+      case 26: // TYPE_BLE_HEADSET
+      case 27: // TYPE_BLE_SPEAKER
+      case 30: // TYPE_BLE_BROADCAST
+        return AudioInputSourceKind.bluetooth;
+      case 15: // TYPE_BUILTIN_MIC
+        return AudioInputSourceKind.builtIn;
+    }
   }
   return AudioInputSourceKind.unknown;
 }

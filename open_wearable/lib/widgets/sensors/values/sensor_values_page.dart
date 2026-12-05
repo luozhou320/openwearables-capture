@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/wearable_display_group.dart';
 import 'package:open_wearable/view_models/sensor_data_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
+import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
 import 'package:open_wearable/widgets/sensors/values/live_data_graph_settings.dart';
+import 'package:open_wearable/widgets/sensors/values/polar_h10_live_chart.dart';
 import 'package:open_wearable/widgets/sensors/values/sensor_value_card.dart';
 import 'package:open_wearable/widgets/sensors/values/system_microphone_audio_chart.dart';
 import 'package:provider/provider.dart';
@@ -83,15 +86,49 @@ class _SensorValuesPageState extends State<SensorValuesPage>
                         graphSettings.hideGraphsWithoutData,
                   );
 
-                  return Selector<SensorRecorderProvider, bool>(
-                    selector: (context, recorderProvider) =>
-                        recorderProvider.waveformData.isNotEmpty,
-                    builder: (context, hasSystemMicrophoneData, _) {
+                  return Selector<
+                      SensorRecorderProvider,
+                      ({
+                        bool microphone,
+                        bool belt,
+                        bool polar,
+                        bool recording
+                      })>(
+                    selector: (context, recorder) => (
+                      microphone: recorder.waveformData.isNotEmpty,
+                      belt: recorder.elastechBleInput?.connected == true ||
+                          recorder.elastechBleInput?.telemetry.belt != null,
+                      polar: recorder.polarSdk.connected ||
+                          recorder.polarSdk.reconnecting ||
+                          recorder.polarSdk.heartRateHistory.isNotEmpty ||
+                          recorder.polarSdk.waveformPreview.hasSamples,
+                      recording:
+                          recorder.isRecording && !recorder.isDemoSession,
+                    ),
+                    builder: (context, inputs, _) {
+                      final recorder = context.read<SensorRecorderProvider>();
                       final showSystemMicrophoneChart =
-                          _shouldShowSystemMicrophoneChart(
-                        settings: graphSettings,
-                        hasSystemMicrophoneData: hasSystemMicrophoneData,
-                      );
+                          (groups.isNotEmpty || inputs.microphone) &&
+                              _shouldShowSystemMicrophoneChart(
+                                settings: graphSettings,
+                                hasSystemMicrophoneData: inputs.microphone,
+                              );
+                      final captureCards = [
+                        if (inputs.polar)
+                          PolarH10LiveChart(
+                            key: const ValueKey('polar-h10-live'),
+                            polar: recorder.polarSdk,
+                            settings: graphSettings,
+                            recorder: recorder,
+                            recording: inputs.recording,
+                          ),
+                        if (inputs.belt)
+                          ElasTechLiveCard(
+                            key: const ValueKey('elastech-live'),
+                            input: recorder.elastechBleInput!,
+                            settings: graphSettings,
+                          ),
+                      ];
                       return LayoutBuilder(
                         builder: (context, constraints) {
                           if (constraints.maxWidth < 600) {
@@ -99,6 +136,7 @@ class _SensorValuesPageState extends State<SensorValuesPage>
                               context,
                               charts,
                               groups,
+                              captureCards,
                               hasAnySensors: hasAnySensors,
                               hideCardsWithoutLiveData:
                                   graphSettings.hideGraphsWithoutData,
@@ -111,6 +149,7 @@ class _SensorValuesPageState extends State<SensorValuesPage>
                               context,
                               charts,
                               groups,
+                              captureCards,
                               hasAnySensors: hasAnySensors,
                               hideCardsWithoutLiveData:
                                   graphSettings.hideGraphsWithoutData,
@@ -325,7 +364,8 @@ class _SensorValuesPageState extends State<SensorValuesPage>
   Widget _buildSmallScreenLayout(
     BuildContext context,
     List<Widget> charts,
-    List<WearableDisplayGroup> groups, {
+    List<WearableDisplayGroup> groups,
+    List<Widget> captureCards, {
     required bool hasAnySensors,
     required bool hideCardsWithoutLiveData,
     required bool showSystemMicrophoneChart,
@@ -334,8 +374,15 @@ class _SensorValuesPageState extends State<SensorValuesPage>
     return ListView(
       padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
       children: [
+        for (final card in captureCards)
+          Padding(
+            key: card.key,
+            padding:
+                const EdgeInsets.only(bottom: SensorPageSpacing.sectionGap),
+            child: card,
+          ),
         ...charts,
-        if (charts.isEmpty)
+        if (charts.isEmpty && captureCards.isEmpty)
           Center(
             child: _buildEmptyStateCard(
               context,
@@ -360,23 +407,15 @@ class _SensorValuesPageState extends State<SensorValuesPage>
   Widget _buildLargeScreenLayout(
     BuildContext context,
     List<Widget> charts,
-    List<WearableDisplayGroup> groups, {
+    List<WearableDisplayGroup> groups,
+    List<Widget> captureCards, {
     required bool hasAnySensors,
     required bool hideCardsWithoutLiveData,
     required bool showSystemMicrophoneChart,
     required LiveDataGraphSettings graphSettings,
   }) {
     final gridItems = <Widget>[
-      if (charts.isEmpty)
-        _buildEmptyStateCard(
-          context,
-          _resolveEmptyState(
-            hasAnySensors: hasAnySensors,
-            hideCardsWithoutLiveData: hideCardsWithoutLiveData,
-          ),
-        )
-      else
-        ...charts,
+      ...charts,
       if (showSystemMicrophoneChart)
         SystemMicrophoneAudioChart(
           groups: groups,
@@ -387,22 +426,46 @@ class _SensorValuesPageState extends State<SensorValuesPage>
         ),
     ];
 
-    return SingleChildScrollView(
-      padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 500,
-          mainAxisExtent: 270,
-          crossAxisSpacing: SensorPageSpacing.gridGap,
-          mainAxisSpacing: SensorPageSpacing.gridGap,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverList.list(
+                children: [
+                  if (charts.isEmpty && captureCards.isEmpty)
+                    _buildEmptyStateCard(
+                      context,
+                      _resolveEmptyState(
+                        hasAnySensors: hasAnySensors,
+                        hideCardsWithoutLiveData: hideCardsWithoutLiveData,
+                      ),
+                    ),
+                  for (final card in captureCards)
+                    Padding(
+                      key: card.key,
+                      padding: const EdgeInsets.only(
+                        bottom: SensorPageSpacing.gridGap,
+                      ),
+                      child: card,
+                    ),
+                ],
+              ),
+              SliverGrid.builder(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 500,
+                  mainAxisExtent: 270,
+                  crossAxisSpacing: SensorPageSpacing.gridGap,
+                  mainAxisSpacing: SensorPageSpacing.gridGap,
+                ),
+                itemCount: gridItems.length,
+                itemBuilder: (context, index) => gridItems[index],
+              ),
+            ],
+          ),
         ),
-        itemCount: gridItems.length,
-        itemBuilder: (context, index) {
-          return gridItems[index];
-        },
-      ),
+      ],
     );
   }
 
@@ -423,7 +486,7 @@ class _SensorValuesPageState extends State<SensorValuesPage>
     return const _SensorValuesEmptyState(
       icon: Icons.sensors_off_outlined,
       title: 'No sensors connected',
-      subtitle: 'Connect a wearable to start viewing live sensor values.',
+      subtitle: 'Connect a device in Devices to view live sensor values.',
     );
   }
 
@@ -496,7 +559,7 @@ class _SensorValuesPageState extends State<SensorValuesPage>
                 ),
                 const SizedBox(height: 14),
                 PlatformText(
-                  emptyState.title,
+                  context.tr(emptyState.title),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
@@ -504,7 +567,7 @@ class _SensorValuesPageState extends State<SensorValuesPage>
                 ),
                 const SizedBox(height: 6),
                 PlatformText(
-                  emptyState.subtitle,
+                  context.tr(emptyState.subtitle),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,

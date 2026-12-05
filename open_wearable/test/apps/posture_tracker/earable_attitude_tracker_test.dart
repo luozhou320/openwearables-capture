@@ -54,17 +54,21 @@ class Configs implements SensorConfigurationManager {
 }
 
 void main() {
-  test('reconnect uses fresh sensors and preserves posture calibration', () async {
+  test('reconnect uses fresh sensors and preserves posture calibration',
+      () async {
     final oldConfig = Configuration();
     final oldSensor = Accel(oldConfig);
     final oldProvider = SensorConfigurationProvider(
       sensorConfigurationManager: Configs([oldConfig]),
     );
     final tracker = EarableAttitudeTracker(
-      Sensors([oldSensor]), oldProvider, true,
+      Sensors([oldSensor]),
+      oldProvider,
+      true,
     );
     final model = PostureTrackerViewModel(
-      tracker, BadPostureReminder(attitudeTracker: tracker),
+      tracker,
+      BadPostureReminder(attitudeTracker: tracker),
     );
     var changes = 0;
     model.addListener(() => changes++);

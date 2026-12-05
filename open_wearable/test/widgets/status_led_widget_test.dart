@@ -28,24 +28,34 @@ class TestLed implements StatusLed, RgbLed, LedStateReader {
   }
 
   @override
-  Future<void> writeLedColor(
-      {required int r, required int g, required int b,}) async {
+  Future<void> writeLedColor({
+    required int r,
+    required int g,
+    required int b,
+  }) async {
     if (failWrites) throw StateError('Disconnected');
     color = [r, g, b];
   }
 }
 
 void main() {
-  Future<void> open(WidgetTester tester, TestLed led,
-      {bool readback = true,}) async {
-    await tester.pumpWidget(MaterialApp(
+  Future<void> open(
+    WidgetTester tester,
+    TestLed led, {
+    bool readback = true,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
         home: Scaffold(
-            body: StatusLEDControlWidget(
-      key: UniqueKey(),
-      statusLED: led,
-      rgbLed: led,
-      stateReader: readback ? led : null,
-    ),),),);
+          body: StatusLEDControlWidget(
+            key: UniqueKey(),
+            statusLED: led,
+            rgbLed: led,
+            stateReader: readback ? led : null,
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -65,8 +75,9 @@ void main() {
     await open(tester, led);
     expect(switches(tester), [false, true]);
     expect(
-        tester.widget<RgbControlView>(find.byType(RgbControlView)).initialColor,
-        const Color.fromARGB(255, 12, 34, 56),);
+      tester.widget<RgbControlView>(find.byType(RgbControlView)).initialColor,
+      const Color.fromARGB(255, 12, 34, 56),
+    );
     led.status = true;
     await open(tester, led);
     expect(switches(tester), [false, false]);

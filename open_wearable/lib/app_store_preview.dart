@@ -188,7 +188,8 @@ class AppStorePreviewWearable extends Wearable
       _sensorConfigurationController = StreamController.broadcast();
   final Map<SensorConfiguration, SensorConfigurationValue>
       _configurationValues = {};
-  final Map<String, _PreviewSensorConfiguration> _sensorConfigurationsByName = {};
+  final Map<String, _PreviewSensorConfiguration> _sensorConfigurationsByName =
+      {};
   final Map<String, int> _sensorConfigurationRevisionsByName = {};
   late final List<SensorConfiguration> _sensorConfigurations;
 
@@ -477,7 +478,8 @@ class AppStorePreviewWearable extends Wearable
           'Pulse Oximeter',
           fallback: _sampleInterval,
         ),
-        configurationRevision: () => _configurationRevisionFor('Pulse Oximeter'),
+        configurationRevision: () =>
+            _configurationRevisionFor('Pulse Oximeter'),
       ),
       _PreviewSensor(
         sensorName: 'OPTICAL_TEMPERATURE_SENSOR',
@@ -548,9 +550,8 @@ class AppStorePreviewWearable extends Wearable
     final configuration = _sensorConfigurationsByName[configurationName];
     final appliedValue =
         configuration == null ? null : _configurationValues[configuration];
-    final previewValue = appliedValue is _PreviewSensorConfigurationValue
-        ? appliedValue
-        : null;
+    final previewValue =
+        appliedValue is _PreviewSensorConfigurationValue ? appliedValue : null;
     if (previewValue == null) {
       return fallback;
     }
@@ -1548,9 +1549,8 @@ class _PreviewSensor extends Sensor<SensorDoubleValue> {
     required int? previousTimestamp,
   }) {
     final nowTimestamp = DateTime.now().millisecondsSinceEpoch;
-    final resetTimestamp = (previousTimestamp ?? nowTimestamp) +
-        _historyWindow.inMilliseconds +
-        1;
+    final resetTimestamp =
+        (previousTimestamp ?? nowTimestamp) + _historyWindow.inMilliseconds + 1;
     return math.max(nowTimestamp, resetTimestamp);
   }
 

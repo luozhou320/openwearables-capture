@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>OpenWearables Live Preview</title>
+  <link rel="stylesheet" href="/dashboard.css__ASSET_QUERY__">
+  <script src="/dashboard.js__ASSET_QUERY__" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#dashboard">Skip to live charts</a>
+  <header class="topbar">
+    <div class="brand-block">
+      <span class="brand-mark" aria-hidden="true">OW</span>
+      <div>
+        <h1>OpenWearables</h1>
+        <p>Read-only live preview</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="connection-status" class="status-chip" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="connection-label">Connecting</span>
+      </span>
+      <button id="pause-button" type="button" aria-pressed="false" title="Pause live updates (Space)">Pause</button>
+      <button id="theme-button" type="button" title="Switch light or dark theme">Theme</button>
+    </div>
+  </header>
+
+  <main id="dashboard" class="page-shell">
+    <section class="intro" aria-labelledby="preview-heading">
+      <div>
+        <p class="eyebrow">Android capture · local network only</p>
+        <h2 id="preview-heading">Physiological signals</h2>
+        <p>BLE connections and formal recording remain on the phone. This page cannot connect devices, change configuration, or start and stop recording.</p>
+      </div>
+      <div id="recording-status" class="recording-status">Recording state unavailable</div>
+    </section>
+
+    <section class="device-strip" aria-label="Device status">
+      <article class="device-tile">
+        <div class="device-heading"><span>ElasTech</span><span id="elastech-state" class="device-state">Waiting</span></div>
+        <strong id="elastech-value">—</strong>
+        <span id="elastech-detail" class="muted">Respiration · raw strain / rate</span>
+      </article>
+      <article class="device-tile">
+        <div class="device-heading"><span>Polar H10</span><span id="polar-state" class="device-state">Waiting</span></div>
+        <strong id="polar-value">— <small>bpm</small></strong>
+        <span id="polar-detail" class="muted">Heart rate · ECG · acceleration</span>
+      </article>
+      <article class="device-tile">
+        <div class="device-heading"><span>OpenEarable</span><span id="earable-state" class="device-state">Waiting</span></div>
+        <strong id="earable-value">—</strong>
+        <span id="earable-detail" class="muted">Selected sensor · left / right</span>
+      </article>
+    </section>
+
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <section id="chart-grid" class="chart-grid" aria-label="Live signal charts"></section>
+    <noscript><p class="notice">JavaScript is required to display the local live preview.</p></noscript>
+
+    <section class="time-note" aria-labelledby="time-heading">
+      <h2 id="time-heading">About the time fields</h2>
+      <p>Source timestamps and host receive times are shown separately. ElasTech frames share the receive time of their BLE notification because the belt provides no per-sample device timestamp. Network arrival time is not a synchronization measurement, and aligned plots do not establish cross-device timing accuracy.</p>
+      <p id="drop-count">Preview buffer: no dropped samples reported.</p>
+    </section>
+  </main>
+
+  <template id="chart-card-template">
+    <article class="chart-card">
+      <div class="chart-header">
+        <div>
+          <p class="chart-kicker"></p>
+          <h2 class="chart-title"></h2>
+          <p class="chart-subtitle muted"></p>
+        </div>
+        <output class="chart-current" aria-label="Latest value">—</output>
+      </div>
+      <div class="chart-legend" aria-label="Series legend"></div>
+      <div class="plot-wrap">
+        <svg class="plot" role="img" tabindex="0">
+          <title></title>
+          <desc>Use pointer hover, or focus this chart and use left and right arrow keys, to inspect samples. A table view follows the chart.</desc>
+          <g class="grid-layer" aria-hidden="true"></g>
+          <g class="axis-layer" aria-hidden="true"></g>
+          <g class="series-layer" aria-hidden="true"></g>
+          <g class="label-layer" aria-hidden="true"></g>
+          <g class="crosshair-layer" aria-hidden="true" hidden></g>
+        </svg>
+        <div class="tooltip" role="tooltip" hidden></div>
+        <p class="empty-state">Waiting for samples</p>
+      </div>
+      <details class="table-details">
+        <summary>Table view <span class="table-help">latest visible samples</span></summary>
+        <div class="table-scroll" tabindex="0">
+          <table>
+            <caption class="table-caption"></caption>
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
+    </article>
+  </template>
+</body>
+</html>

@@ -253,7 +253,8 @@ class BluetoothAutoConnector {
             options: {const ConnectedViaSystem()},
           );
           if (token != _sessionToken) return;
-          _markConnected(deviceId: wearable.deviceId, deviceName: wearable.name);
+          _markConnected(
+              deviceId: wearable.deviceId, deviceName: wearable.name);
           onWearableConnected(wearable);
         } catch (error, stack) {
           // An error (including "already connected") is not an initialized ear.
@@ -472,8 +473,16 @@ class BluetoothAutoConnector {
 
   void _stopScanning() {
     _lastScanStoppedAt = DateTime.now();
-    _scanSubscription?.cancel();
+    final subscription = _scanSubscription;
     _scanSubscription = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel());
+      unawaited(
+        wearableManager.stopScan().catchError((Object error) {
+          logger.w('Failed to stop auto-connect BLE scan: $error');
+        }),
+      );
+    }
   }
 
   void _showPermissionsDialog() {

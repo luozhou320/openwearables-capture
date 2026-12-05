@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/auto_connect_preferences.dart';
 import 'package:open_wearable/models/app_shutdown_settings.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
@@ -138,7 +139,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
   Widget build(BuildContext context) {
     return PlatformScaffold(
       appBar: PlatformAppBar(
-        title: const Text('General settings'),
+        title: Text(context.tr('General settings')),
       ),
       body: ValueListenableBuilder<bool>(
         valueListenable:
@@ -168,9 +169,10 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                             children: [
                               _buildSectionHeader(
                                 context,
-                                title: 'Connectivity',
-                                description:
-                                    'Manage how devices reconnect in the background',
+                                title: context.tr('Connectivity'),
+                                description: context.tr(
+                                  'Manage how devices reconnect in the background',
+                                ),
                               ),
                               _buildSettingGroup(
                                 [
@@ -183,20 +185,25 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                       Icons.bluetooth_searching_rounded,
                                       size: 18,
                                     ),
-                                    title: const Text(
-                                      'Enable Bluetooth auto-connect',
+                                    title: Text(
+                                      context.tr(
+                                        'Enable Bluetooth auto-connect',
+                                      ),
                                     ),
-                                    subtitle: const Text(
-                                      'Automatically reconnect remembered devices in the background',
+                                    subtitle: Text(
+                                      context.tr(
+                                        'Automatically reconnect remembered devices in the background',
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                               _buildSectionHeader(
                                 context,
-                                title: 'Display',
-                                description:
-                                    'Keep the screen active while the app is open',
+                                title: context.tr('Display'),
+                                description: context.tr(
+                                  'Keep the screen active while the app is open',
+                                ),
                               ),
                               _buildSettingGroup(
                                 [
@@ -209,20 +216,22 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                       Icons.screen_lock_portrait_rounded,
                                       size: 18,
                                     ),
-                                    title: const Text(
-                                      'Keep screen awake',
-                                    ),
-                                    subtitle: const Text(
-                                      'Prevents the device screen from sleeping while this app is active',
+                                    title:
+                                        Text(context.tr('Keep screen awake')),
+                                    subtitle: Text(
+                                      context.tr(
+                                        'Prevents the device screen from sleeping while this app is active',
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                               _buildSectionHeader(
                                 context,
-                                title: 'App lifecycle',
-                                description:
-                                    'Control what happens to sensors when the app goes to the background',
+                                title: context.tr('App lifecycle'),
+                                description: context.tr(
+                                  'Control what happens to sensors when the app goes to the background',
+                                ),
                               ),
                               _buildSettingGroup(
                                 [
@@ -235,20 +244,24 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                       Icons.power_settings_new_rounded,
                                       size: 18,
                                     ),
-                                    title: const Text(
-                                      'Disable all sensors on app close',
+                                    title: Text(
+                                      context.tr(
+                                          'Disable all sensors on app close'),
                                     ),
-                                    subtitle: const Text(
-                                      'Turns configurable sensors off after 10s in background when possible',
+                                    subtitle: Text(
+                                      context.tr(
+                                        'Turns configurable sensors off after 10s in background when possible',
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
                               _buildSectionHeader(
                                 context,
-                                title: 'Live data',
-                                description:
-                                    'Adjust graph visibility and update behavior in Sensors › Live Data',
+                                title: context.tr('Live data'),
+                                description: context.tr(
+                                  'Adjust graph visibility and update behavior in Sensors › Live Data',
+                                ),
                               ),
                               _buildSettingGroup(
                                 [
@@ -261,10 +274,13 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                       Icons.area_chart_rounded,
                                       size: 18,
                                     ),
-                                    title:
-                                        const Text('Disable live data graphs'),
-                                    subtitle: const Text(
-                                      'Stop live chart updates in the Sensors › Live Data views',
+                                    title: Text(
+                                      context.tr('Disable live data graphs'),
+                                    ),
+                                    subtitle: Text(
+                                      context.tr(
+                                        'Stop live chart updates in the Sensors › Live Data views',
+                                      ),
                                     ),
                                   ),
                                   SwitchListTile.adaptive(
@@ -276,11 +292,14 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                       Icons.sensors_off_rounded,
                                       size: 18,
                                     ),
-                                    title: const Text(
-                                      'Hide live data graphs without data',
+                                    title: Text(
+                                      context.tr(
+                                          'Hide live data graphs without data'),
                                     ),
-                                    subtitle: const Text(
-                                      'Hides live data graphs in Sensors › Live Data until samples arrive',
+                                    subtitle: Text(
+                                      context.tr(
+                                        'Hides live data graphs in Sensors › Live Data until samples arrive',
+                                      ),
                                     ),
                                   ),
                                   ValueListenableBuilder<bool>(
@@ -296,9 +315,12 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                         Icons.speed_rounded,
                                         size: 18,
                                       ),
-                                      title: const Text('Show sampling rates'),
-                                      subtitle: const Text(
-                                        'Show expected and actual sampling rates on live graphs',
+                                      title: Text(
+                                          context.tr('Show sampling rates')),
+                                      subtitle: Text(
+                                        context.tr(
+                                          'Show expected and actual sampling rates on live graphs',
+                                        ),
                                       ),
                                     ),
                                   ),

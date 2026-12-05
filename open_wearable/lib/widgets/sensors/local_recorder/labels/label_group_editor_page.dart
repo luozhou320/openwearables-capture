@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widget_previews.dart';
 import 'package:provider/provider.dart';
 
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/labels/label.dart';
 import 'package:open_wearable/models/labels/label_group.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
@@ -188,17 +189,17 @@ class _LabelGroupEditorPageState extends State<LabelGroupEditorPage> {
 
     return await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
-            title: Text(title),
-            content: Text(message),
+          builder: (dialogContext) => AlertDialog(
+            title: Text(dialogContext.tr(title)),
+            content: Text(dialogContext.tr(message)),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Stay'),
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(dialogContext.tr('Stay')),
               ),
               TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Leave'),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(dialogContext.tr('Leave')),
               ),
             ],
           ),
@@ -241,22 +242,25 @@ class _LabelGroupEditorPageState extends State<LabelGroupEditorPage> {
     final colorScheme = Theme.of(context).colorScheme;
     final shouldDelete = await showDialog<bool>(
           context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Delete label?'),
+          builder: (dialogContext) => AlertDialog(
+            title: Text(dialogContext.tr('Delete label?')),
             content: Text(
-              'Delete "${label.name}" from this label group?',
+              dialogContext.trFormat(
+                'Delete "{name}" from this label group?',
+                {'name': label.name},
+              ),
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(dialogContext.tr('Cancel')),
               ),
               TextButton(
                 style: TextButton.styleFrom(
                   foregroundColor: colorScheme.error,
                 ),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Delete'),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(dialogContext.tr('Delete')),
               ),
             ],
           ),
@@ -272,7 +276,8 @@ class _LabelGroupEditorPageState extends State<LabelGroupEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    final title = _isCreateMode ? 'Create label group' : 'Edit label group';
+    final title =
+        context.tr(_isCreateMode ? 'Create label group' : 'Edit label group');
     final canConfirmCreate = _isCreateMode && _currentGroup() != null;
 
     return PopScope(
@@ -284,7 +289,7 @@ class _LabelGroupEditorPageState extends State<LabelGroupEditorPage> {
           actions: [
             if (_isCreateMode)
               IconButton(
-                tooltip: 'Save',
+                tooltip: context.tr('Save'),
                 icon: const Icon(Icons.check),
                 onPressed: canConfirmCreate ? _confirmCreateGroup : null,
               ),
@@ -295,9 +300,9 @@ class _LabelGroupEditorPageState extends State<LabelGroupEditorPage> {
           children: [
             TextField(
               controller: _nameController,
-              decoration: const InputDecoration(
-                labelText: 'Group name',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: context.tr('Group name'),
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),
@@ -305,22 +310,22 @@ class _LabelGroupEditorPageState extends State<LabelGroupEditorPage> {
               children: [
                 Expanded(
                   child: Text(
-                    'Labels',
+                    context.tr('Labels'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.add),
-                  label: const Text('Add'),
+                  label: Text(context.tr('Add')),
                   onPressed: _addOrEditLabel,
                 ),
               ],
             ),
             const SizedBox(height: 8),
             if (_labels.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: Text('No labels yet. Tap “Add”.'),
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(context.tr('No labels yet. Tap “Add”.')),
               )
             else
               ..._labels.asMap().entries.map((entry) {
@@ -337,13 +342,13 @@ class _LabelGroupEditorPageState extends State<LabelGroupEditorPage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          tooltip: 'Edit',
+                          tooltip: context.tr('Edit'),
                           icon: const Icon(Icons.edit_outlined),
                           onPressed: () =>
                               _addOrEditLabel(existing: label, index: idx),
                         ),
                         IconButton(
-                          tooltip: 'Delete',
+                          tooltip: context.tr('Delete'),
                           icon: Icon(
                             Icons.delete_outline,
                             color: Theme.of(context).colorScheme.error,
@@ -418,15 +423,17 @@ class _LabelDialogState extends State<_LabelDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.existing == null ? 'Add label' : 'Edit label'),
+      title: Text(
+        context.tr(widget.existing == null ? 'Add label' : 'Edit label'),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _nameController,
-            decoration: const InputDecoration(
-              labelText: 'Label name',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: context.tr('Label name'),
+              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 12),
@@ -440,7 +447,7 @@ class _LabelDialogState extends State<_LabelDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, null),
-          child: const Text('Cancel'),
+          child: Text(context.tr('Cancel')),
         ),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _nameController,
@@ -462,7 +469,7 @@ class _LabelDialogState extends State<_LabelDialog> {
                       );
                     }
                   : null,
-              child: const Text('Save'),
+              child: Text(context.tr('Save')),
             );
           },
         ),
@@ -503,9 +510,9 @@ class _ColorPickerRowState extends State<_ColorPickerRow> {
             c.computeLuminance() > 0.5 ? Colors.black : Colors.white;
 
         return Tooltip(
-          message: isUnavailable
-              ? 'Already used in this label group'
-              : 'Select color',
+          message: context.tr(
+            isUnavailable ? 'Already used in this label group' : 'Select color',
+          ),
           child: Material(
             key: ValueKey('label-color-$colorValue'),
             color: Colors.transparent,

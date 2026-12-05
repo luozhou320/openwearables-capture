@@ -44,6 +44,7 @@ class SensorConfigurationProvider with ChangeNotifier {
   final Map<SensorConfiguration, Set<SensorConfigurationOption>>
       _sensorConfigurationOptions = {};
   final Set<SensorConfiguration> _pendingConfigurations = {};
+  final Set<SensorConfiguration> _nextCaptureSelections = {};
   final Set<String> _lastReportedConfigurationKeys = {};
   final Map<String, SensorConfigurationValue> _lastReportedConfigurations = {};
   bool _hasReceivedConfigurationReport = false;
@@ -87,6 +88,10 @@ class SensorConfigurationProvider with ChangeNotifier {
         final currentValue = _sensorConfigurations[sensorConfiguration];
         final isPending = _pendingConfigurations.contains(sensorConfiguration);
 
+        // Recorder Stop changes hardware flags, not the user's next-session
+        // selection. Delayed notifications must not erase that selection.
+        if (_nextCaptureSelections.contains(sensorConfiguration)) continue;
+
         if (isPending) {
           // Keep optimistic local edits stable until the hardware reports the
           // same value; this avoids transient drift in the UI.
@@ -126,11 +131,23 @@ class SensorConfigurationProvider with ChangeNotifier {
     SensorConfigurationValue sensorConfigurationValue, {
     bool markPending = true,
   }) {
+    _nextCaptureSelections.remove(sensorConfiguration);
     _sensorConfigurations[sensorConfiguration] = sensorConfigurationValue;
     _updateSelectedOptions(sensorConfiguration);
     if (markPending) {
       _pendingConfigurations.add(sensorConfiguration);
     }
+    notifyListeners();
+  }
+
+  void preserveSelectionForNextCapture(
+    SensorConfiguration configuration,
+    SensorConfigurationValue value,
+  ) {
+    _sensorConfigurations[configuration] = value;
+    _updateSelectedOptions(configuration);
+    _pendingConfigurations.add(configuration);
+    _nextCaptureSelections.add(configuration);
     notifyListeners();
   }
 
@@ -144,6 +161,7 @@ class SensorConfigurationProvider with ChangeNotifier {
     SensorConfiguration configuration,
     SensorConfigurationValue value,
   ) {
+    _nextCaptureSelections.remove(configuration);
     // Once submitted, accept the device's actual state, including rejection.
     // Edits that have not been submitted remain protected from old reports.
     clearPendingChanges(onlyFor: [configuration]);
@@ -325,6 +343,7 @@ class SensorConfigurationProvider with ChangeNotifier {
     SensorConfigurationOption option, {
     bool markPending = true,
   }) {
+    _nextCaptureSelections.remove(sensorConfiguration);
     if (_sensorConfigurationOptions[sensorConfiguration] == null) {
       _sensorConfigurationOptions[sensorConfiguration] = {};
     }
@@ -418,6 +437,7 @@ class SensorConfigurationProvider with ChangeNotifier {
   }
 
   void removeSensorConfiguration(SensorConfiguration sensorConfiguration) {
+    _nextCaptureSelections.remove(sensorConfiguration);
     _sensorConfigurations.remove(sensorConfiguration);
     _pendingConfigurations.remove(sensorConfiguration);
     notifyListeners();
@@ -428,6 +448,7 @@ class SensorConfigurationProvider with ChangeNotifier {
     SensorConfigurationOption option, {
     bool markPending = true,
   }) {
+    _nextCaptureSelections.remove(sensorConfiguration);
     _sensorConfigurationOptions[sensorConfiguration]?.remove(option);
     _updateSelectedValue(
       sensorConfiguration,
@@ -528,6 +549,7 @@ class SensorConfigurationProvider with ChangeNotifier {
     var hasStateChange = false;
     for (final entry in restoredConfigurations.entries) {
       final config = entry.key;
+      _nextCaptureSelections.remove(config);
       final value = entry.value;
       final selected = _sensorConfigurations[config];
       final selectedChanged =

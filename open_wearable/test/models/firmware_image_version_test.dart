@@ -23,9 +23,10 @@ void main() {
       () {
     final request = MultiImageFirmwareUpdateRequest(
       firmware: LocalFirmware(
-          name: 'OpenEarable-2.2.9-validation-e22638ad.zip',
-          data: Uint8List(0),
-          type: FirmwareType.multiImage,),
+        name: 'OpenEarable-2.2.9-validation-e22638ad.zip',
+        data: Uint8List(0),
+        type: FirmwareType.multiImage,
+      ),
       firmwareImages: [
         mcumgr.Image(image: 1, data: image(1, 0, 0)),
         mcumgr.Image(image: 0, data: image(2, 2, 9)),
@@ -40,10 +41,12 @@ void main() {
   });
   test('local signed binary reads little-endian revision and tweak', () {
     final request = SingleImageFirmwareUpdateRequest(
-        firmware: LocalFirmware(
-            name: 'arbitrary.bin',
-            data: image(2, 3, 260, tweak: 7),
-            type: FirmwareType.singleImage,),);
+      firmware: LocalFirmware(
+        name: 'arbitrary.bin',
+        data: image(2, 3, 260, tweak: 7),
+        type: FirmwareType.singleImage,
+      ),
+    );
     expect(expectedFirmwareVersionForRequest(request), '2.3.260.7');
   });
   test('malformed images do not fall back to a version-looking filename', () {
@@ -54,17 +57,23 @@ void main() {
     ];
     for (final data in invalid) {
       final request = SingleImageFirmwareUpdateRequest(
-          firmware: LocalFirmware(
-              name: '2.2.9.bin', data: data, type: FirmwareType.singleImage,),);
+        firmware: LocalFirmware(
+          name: '2.2.9.bin',
+          data: data,
+          type: FirmwareType.singleImage,
+        ),
+      );
       expect(expectedFirmwareVersionForRequest(request), isNull);
     }
   });
   test('missing or duplicate application images remain unverified', () {
     final request = MultiImageFirmwareUpdateRequest(
-        firmware: LocalFirmware(
-            name: '2.2.9.zip',
-            data: Uint8List(0),
-            type: FirmwareType.multiImage,),);
+      firmware: LocalFirmware(
+        name: '2.2.9.zip',
+        data: Uint8List(0),
+        type: FirmwareType.multiImage,
+      ),
+    );
     expect(expectedFirmwareVersionForRequest(request), isNull);
     request.firmwareImages = [mcumgr.Image(image: 1, data: image(1, 0, 0))];
     expect(expectedFirmwareVersionForRequest(request), isNull);
@@ -76,11 +85,13 @@ void main() {
   });
   test('remote release labels keep their existing verification behavior', () {
     final request = FirmwareUpdateRequest(
-        firmware: RemoteFirmware(
-            name: 'release',
-            version: '2.2.9',
-            url: 'https://example.test/fw.zip',
-            type: FirmwareType.multiImage,),);
+      firmware: RemoteFirmware(
+        name: 'release',
+        version: '2.2.9',
+        url: 'https://example.test/fw.zip',
+        type: FirmwareType.multiImage,
+      ),
+    );
     expect(expectedFirmwareVersionForRequest(request), '2.2.9');
   });
 }

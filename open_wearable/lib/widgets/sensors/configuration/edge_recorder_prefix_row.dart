@@ -2,6 +2,9 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
+import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
+import 'package:provider/provider.dart';
 
 /// Row that shows the current file prefix of an [EdgeRecorderManager]
 /// and lets the user change it.
@@ -40,62 +43,81 @@ class _RecorderPrefixRowState extends State<EdgeRecorderPrefixRow> {
     _prefixFuture = widget.manager.filePrefix;
   }
 
+  bool get _captureLocked =>
+      context.read<SensorRecorderProvider?>()?.isRecordingLocked ?? false;
+
   Future<void> _showEditDialog(String current) async {
+    if (_captureLocked) return;
     _editPrefixController.value = TextEditingValue(
       text: current,
       selection: TextSelection.collapsed(offset: current.length),
     );
     final result = await showPlatformDialog<bool>(
       context: context,
-      builder: (context) => PlatformAlertDialog(
-        title: PlatformText('Set Recording Prefix'),
+      builder: (dialogContext) => PlatformAlertDialog(
+        title: PlatformText(dialogContext.tr('Set Recording Prefix')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'This prefix is placed before the current time on the device when recordings are created.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+              dialogContext.tr(
+                'This prefix is placed before the current time on the device when recordings are created.',
+              ),
+              style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
                   ),
             ),
             const SizedBox(height: 10),
             Text(
-              'Format: <prefix> + <device-time>',
-              style: Theme.of(context).textTheme.bodySmall,
+              dialogContext.tr('Format: <prefix> + <device-time>'),
+              style: Theme.of(dialogContext).textTheme.bodySmall,
             ),
             const SizedBox(height: 10),
             PlatformTextField(
               controller: _editPrefixController,
               autofocus: true,
               material: (_, __) => MaterialTextFieldData(
-                decoration: const InputDecoration(hintText: 'Prefix'),
+                decoration: InputDecoration(
+                  hintText: dialogContext.tr('Prefix'),
+                ),
               ),
             ),
           ],
         ),
         actions: <Widget>[
           PlatformDialogAction(
-            child: PlatformText('Cancel'),
-            onPressed: () => Navigator.pop(context, false),
+            child: PlatformText(dialogContext.tr('Cancel')),
+            onPressed: () => Navigator.pop(dialogContext, false),
           ),
           PlatformDialogAction(
-            child: PlatformText('Save'),
-            onPressed: () => Navigator.pop(context, true),
+            child: PlatformText(dialogContext.tr('Save')),
+            onPressed: () => Navigator.pop(dialogContext, true),
           ),
         ],
       ),
     );
 
+    if (!mounted) return;
     if (result == true) {
+      if (_captureLocked) {
+        await _showError(
+          context.tr('Stop recording before changing the filename prefix.'),
+        );
+        return;
+      }
       final prefix = _editPrefixController.text.trim();
       if (prefix.isEmpty || prefix.length > 63) {
-        await _showError('Enter a prefix between 1 and 63 characters.');
+        await _showError(
+          context.tr('Enter a prefix between 1 and 63 characters.'),
+        );
         return;
       }
       // The device API writes character codes directly, not UTF-8.
       if (RegExp(r'[^\x20-\x7e]|[<>:"/\\|?*]').hasMatch(prefix)) {
-        await _showError('Use ASCII characters without <>:"/\\|?*.');
+        await _showError(
+          context.tr('Use ASCII characters without <>:"/\\|?*.'),
+        );
         return;
       }
       final failures = <String>[];
@@ -108,8 +130,10 @@ class _RecorderPrefixRowState extends State<EdgeRecorderPrefixRow> {
       }
 
       await Future.wait([
-        write(widget.manager,
-            widget.pairedManager == null ? 'device' : 'first device',),
+        write(
+          widget.manager,
+          widget.pairedManager == null ? 'device' : 'first device',
+        ),
         if (widget.pairedManager != null)
           write(widget.pairedManager!, 'paired device'),
       ]);
@@ -118,21 +142,27 @@ class _RecorderPrefixRowState extends State<EdgeRecorderPrefixRow> {
       }
       setState(_loadPrefix);
       if (failures.isNotEmpty) {
+        final localizedTargets =
+            failures.map((item) => context.tr(item)).join(context.tr(' and '));
         await _showError(
-            'Could not update ${failures.join(' and ')}. Check the connection and try again.',);
+          context.trFormat(
+            'Could not update {targets}. Check the connection and try again.',
+            {'targets': localizedTargets},
+          ),
+        );
       }
     }
   }
 
   Future<void> _showError(String message) => showPlatformDialog<void>(
         context: context,
-        builder: (context) => PlatformAlertDialog(
-          title: PlatformText('Prefix not saved'),
+        builder: (dialogContext) => PlatformAlertDialog(
+          title: PlatformText(dialogContext.tr('Prefix not saved')),
           content: Text(message),
           actions: [
             PlatformDialogAction(
-              child: PlatformText('OK'),
-              onPressed: () => Navigator.pop(context),
+              child: PlatformText(dialogContext.tr('OK')),
+              onPressed: () => Navigator.pop(dialogContext),
             ),
           ],
         ),
@@ -140,6 +170,8 @@ class _RecorderPrefixRowState extends State<EdgeRecorderPrefixRow> {
 
   @override
   Widget build(BuildContext context) {
+    final captureLocked =
+        context.watch<SensorRecorderProvider?>()?.isRecordingLocked ?? false;
     return FutureBuilder<String>(
       future: _prefixFuture,
       builder: (context, snapshot) {
@@ -149,11 +181,16 @@ class _RecorderPrefixRowState extends State<EdgeRecorderPrefixRow> {
         final hasPrefix = prefix.isNotEmpty;
 
         return PlatformListTile(
-          title: PlatformText('On-Device Filename Prefix'),
+          title: PlatformText(context.tr('On-Device Filename Prefix')),
           subtitle: Text(
-            hasPrefix
-                ? 'Used as: "$prefix" + <device-time>'
-                : 'Used as: <prefix> + <device-time>',
+            captureLocked
+                ? context.tr('Filename prefix is locked while recording.')
+                : hasPrefix
+                    ? context.trFormat(
+                        'Used as: "{prefix}" + <device-time>',
+                        {'prefix': prefix},
+                      )
+                    : context.tr('Used as: <prefix> + <device-time>'),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -162,14 +199,17 @@ class _RecorderPrefixRowState extends State<EdgeRecorderPrefixRow> {
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    PlatformText(hasPrefix ? prefix : '(empty)'),
+                    PlatformText(hasPrefix ? prefix : context.tr('(empty)')),
                     const SizedBox(width: 8),
                     GestureDetector(
-                      onTap: () => _showEditDialog(prefix),
+                      onTap:
+                          captureLocked ? null : () => _showEditDialog(prefix),
                       child: Icon(
-                        isCupertino(context)
-                            ? CupertinoIcons.pencil
-                            : Icons.edit,
+                        captureLocked
+                            ? Icons.lock_outline
+                            : isCupertino(context)
+                                ? CupertinoIcons.pencil
+                                : Icons.edit,
                         size: 18,
                       ),
                     ),
@@ -180,7 +220,8 @@ class _RecorderPrefixRowState extends State<EdgeRecorderPrefixRow> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-          onTap: isDone ? () => _showEditDialog(prefix) : null,
+          onTap:
+              isDone && !captureLocked ? () => _showEditDialog(prefix) : null,
         );
       },
     );

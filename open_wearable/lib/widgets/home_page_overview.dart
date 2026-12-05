@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/device_name_formatter.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/connector_activity_indicator.dart';
+import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
 import 'package:open_wearable/widgets/devices/device_detail/device_detail_dialog.dart';
 import 'package:open_wearable/widgets/recording_activity_indicator.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
@@ -15,13 +17,11 @@ const double _overviewDevicePillMinHeight = 30;
 
 class OverviewPage extends StatelessWidget {
   final VoidCallback onDeviceSectionRequested;
-  final VoidCallback onConnectRequested;
   final void Function(int tabIndex) onSensorTabRequested;
 
   const OverviewPage({
     super.key,
     required this.onDeviceSectionRequested,
-    required this.onConnectRequested,
     required this.onSensorTabRequested,
   });
 
@@ -29,22 +29,33 @@ class OverviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return PlatformScaffold(
       appBar: PlatformAppBar(
-        title: const Text('Overview'),
+        title: Text(context.tr('Overview')),
         trailingActions: [
           const AppBarRecordingIndicator(),
           const ConnectorActivityIndicator(),
-          PlatformIconButton(
-            icon: Icon(context.platformIcons.bluetooth),
-            onPressed: onConnectRequested,
+          Tooltip(
+            message: context.tr('Manage devices'),
+            child: PlatformIconButton(
+              icon: Icon(context.platformIcons.bluetooth),
+              onPressed: onDeviceSectionRequested,
+            ),
           ),
         ],
       ),
       body: Consumer2<WearablesProvider, SensorRecorderProvider>(
         builder: (context, wearablesProvider, recorderProvider, _) {
           final wearables = wearablesProvider.wearables;
-          final connectedCount = wearables.length;
+          final belt = recorderProvider.elastechBleInput;
+          final polar = recorderProvider.polarSdk;
+          final beltConnected = belt?.connected == true;
+          final polarConnected = polar.connected;
+          final connectedCount = wearables.length +
+              (beltConnected ? 1 : 0) +
+              (polarConnected ? 1 : 0);
           final isRecording = recorderProvider.isRecording;
-          final hasSensorStreams = recorderProvider.hasSensorsConnected;
+          final hasRecordableInput = recorderProvider.hasSensorsConnected ||
+              (beltConnected && belt!.notificationReady) ||
+              polarConnected;
           final recordingStart = recorderProvider.recordingStart;
 
           return ListView(
@@ -54,13 +65,17 @@ class OverviewPage extends StatelessWidget {
                 wearables: wearables,
                 connectedCount: connectedCount,
                 isRecording: isRecording,
-                hasSensorStreams: hasSensorStreams,
+                hasRecordableInput: hasRecordableInput,
                 recordingStart: recordingStart,
+                elasTechConnected: beltConnected,
+                polarConnected: polarConnected,
                 onWearableTap: (wearable) =>
                     _openDeviceFromOverview(context, wearable),
+                onElasTechTap: () => context.push(elastechDevicePath),
+                onPolarTap: () => context.push(polarH10DevicePath),
               ),
               _OverviewWorkflowIntroCard(
-                onConnectRequested: onConnectRequested,
+                onDevicesRequested: onDeviceSectionRequested,
                 onSensorTabRequested: onSensorTabRequested,
               ),
             ],
@@ -70,11 +85,21 @@ class OverviewPage extends StatelessWidget {
     );
   }
 
-  static String formatRecordingTime(DateTime? time) {
-    if (time == null) return 'Recording active';
+  static String formatRecordingTime(
+    DateTime? time, [
+    BuildContext? context,
+  ]) {
+    if (time == null) {
+      return context?.tr('Recording active') ?? 'Recording active';
+    }
     final local = time.toLocal();
     String twoDigits(int n) => n.toString().padLeft(2, '0');
-    return 'Recording since ${twoDigits(local.hour)}:${twoDigits(local.minute)}';
+    final formatted = '${twoDigits(local.hour)}:${twoDigits(local.minute)}';
+    return context?.trFormat(
+          'Recording since {time}',
+          {'time': formatted},
+        ) ??
+        'Recording since $formatted';
   }
 
   void _openDeviceFromOverview(BuildContext context, Wearable wearable) {
@@ -96,11 +121,11 @@ class OverviewPage extends StatelessWidget {
 }
 
 class _OverviewWorkflowIntroCard extends StatelessWidget {
-  final VoidCallback onConnectRequested;
+  final VoidCallback onDevicesRequested;
   final void Function(int tabIndex) onSensorTabRequested;
 
   const _OverviewWorkflowIntroCard({
-    required this.onConnectRequested,
+    required this.onDevicesRequested,
     required this.onSensorTabRequested,
   });
 
@@ -117,14 +142,16 @@ class _OverviewWorkflowIntroCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'How the OpenWearables App Works',
+              context.tr('How the OpenWearables App Works'),
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Typical workflow: connect devices, configure sensors, validate signal quality, then record.',
+              context.tr(
+                'Typical workflow: connect devices, configure sensors, validate signal quality, then record.',
+              ),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -133,15 +160,15 @@ class _OverviewWorkflowIntroCard extends StatelessWidget {
             _OverviewWorkflowStep(
               icon: Icons.bluetooth_connected,
               title: 'Connect devices',
-              detail: 'Pair wearables and confirm connection.',
-              sectionLabel: 'Devices › Connect',
+              detail: 'Connect OpenEarable, ElasTech or Polar H10.',
+              sectionLabel: 'Devices',
               isLast: false,
-              onTap: onConnectRequested,
+              onTap: onDevicesRequested,
             ),
             _OverviewWorkflowStep(
               icon: Icons.tune_outlined,
-              title: 'Configure sensors',
-              detail: 'Set required channels and sampling.',
+              title: 'Configure OpenEarable (optional)',
+              detail: 'Set earbud channels and sampling when used.',
               sectionLabel: 'Sensors › Configure',
               isLast: false,
               onTap: () => onSensorTabRequested(0),
@@ -251,20 +278,20 @@ class _OverviewWorkflowStep extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              title,
+                              context.tr(title),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
-                              detail,
+                              context.tr(detail),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              sectionLabel,
+                              context.tr(sectionLabel),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: colorScheme.primary,
                                 fontWeight: FontWeight.w700,
@@ -303,24 +330,32 @@ class _OverviewHeroCard extends StatelessWidget {
   final List<Wearable> wearables;
   final int connectedCount;
   final bool isRecording;
-  final bool hasSensorStreams;
+  final bool hasRecordableInput;
   final DateTime? recordingStart;
+  final bool elasTechConnected;
+  final bool polarConnected;
   final void Function(Wearable wearable) onWearableTap;
+  final VoidCallback onElasTechTap;
+  final VoidCallback onPolarTap;
 
   const _OverviewHeroCard({
     required this.wearables,
     required this.connectedCount,
     required this.isRecording,
-    required this.hasSensorStreams,
+    required this.hasRecordableInput,
     required this.recordingStart,
+    required this.elasTechConnected,
+    required this.polarConnected,
     required this.onWearableTap,
+    required this.onElasTechTap,
+    required this.onPolarTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isReady = connectedCount > 0 && hasSensorStreams && !isRecording;
+    final isReady = connectedCount > 0 && hasRecordableInput && !isRecording;
 
     final statusLabel = isRecording
         ? 'RECORDING'
@@ -345,13 +380,34 @@ class _OverviewHeroCard extends StatelessWidget {
                 ? 'No devices connected'
                 : 'Setup required';
     final subtitle = isRecording
-        ? OverviewPage.formatRecordingTime(recordingStart)
-        : connectedCount > 0
-            ? 'You can start streaming and recording data.'
-            : 'Pair at least one wearable to begin.';
+        ? OverviewPage.formatRecordingTime(recordingStart, context)
+        : isReady
+            ? 'Check live data, then start recording.'
+            : connectedCount > 0
+                ? 'Finish device setup before recording.'
+                : 'Connect a device in Devices to begin.';
 
-    final visibleWearables = wearables.take(5).toList(growable: false);
-    final hiddenWearablesCount = wearables.length - visibleWearables.length;
+    final devicePills = <Widget>[
+      for (final wearable in wearables)
+        _ConnectedWearablePill.device(
+          wearable: wearable,
+          onWearableTap: onWearableTap,
+        ),
+      if (elasTechConnected)
+        _ConnectedDevicePill(
+          label: 'ElasTech',
+          icon: Icons.air,
+          onTap: onElasTechTap,
+        ),
+      if (polarConnected)
+        _ConnectedDevicePill(
+          label: 'Polar H10',
+          icon: Icons.monitor_heart_outlined,
+          onTap: onPolarTap,
+        ),
+    ];
+    final visibleDevicePills = devicePills.take(5).toList(growable: false);
+    final hiddenDeviceCount = devicePills.length - visibleDevicePills.length;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -362,13 +418,15 @@ class _OverviewHeroCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    context.tr(title),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -380,7 +438,7 @@ class _OverviewHeroCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    statusLabel,
+                    context.tr(statusLabel),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: statusColor,
                       fontWeight: FontWeight.w800,
@@ -392,7 +450,7 @@ class _OverviewHeroCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              subtitle,
+              context.tr(subtitle),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -417,7 +475,10 @@ class _OverviewHeroCard extends StatelessWidget {
                   ),
                 const SizedBox(width: 8),
                 Text(
-                  'Connected Devices ($connectedCount)',
+                  context.trFormat(
+                    'Connected Devices ({count})',
+                    {'count': connectedCount},
+                  ),
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -427,7 +488,7 @@ class _OverviewHeroCard extends StatelessWidget {
             const SizedBox(height: 8),
             if (connectedCount == 0)
               Text(
-                'No devices connected.',
+                context.tr('No devices connected.'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -437,14 +498,13 @@ class _OverviewHeroCard extends StatelessWidget {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  for (final wearable in visibleWearables)
-                    _ConnectedWearablePill.device(
-                      wearable: wearable,
-                      onWearableTap: onWearableTap,
-                    ),
-                  if (hiddenWearablesCount > 0)
+                  ...visibleDevicePills,
+                  if (hiddenDeviceCount > 0)
                     _ConnectedWearablePill.summary(
-                      summaryLabel: '+$hiddenWearablesCount more',
+                      summaryLabel: context.trFormat(
+                        '+{count} more',
+                        {'count': hiddenDeviceCount},
+                      ),
                     ),
                 ],
               ),
@@ -508,73 +568,14 @@ class _ConnectedWearablePillState extends State<_ConnectedWearablePill> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     Widget buildPill(String? sideLabel) {
-      final pill = Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-          ),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: _overviewDevicePillMinHeight,
-          ),
-          child: Align(
-            alignment: Alignment.center,
-            widthFactor: 1,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  widget.label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                if (sideLabel != null) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: colorScheme.primary.withValues(alpha: 0.24),
-                      ),
-                    ),
-                    child: Text(
-                      sideLabel,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: colorScheme.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-
       final wearable = widget.wearable;
-      if (wearable == null || widget.onWearableTap == null) {
-        return pill;
-      }
-
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: () => widget.onWearableTap!(wearable),
-          child: pill,
-        ),
+      return _ConnectedDevicePill(
+        label: widget.label,
+        sideLabel: sideLabel,
+        onTap: wearable != null && widget.onWearableTap != null
+            ? () => widget.onWearableTap!(wearable)
+            : null,
       );
     }
 
@@ -592,6 +593,94 @@ class _ConnectedWearablePillState extends State<_ConnectedWearablePill> {
         };
         return buildPill(sideLabel);
       },
+    );
+  }
+}
+
+class _ConnectedDevicePill extends StatelessWidget {
+  const _ConnectedDevicePill({
+    required this.label,
+    this.icon,
+    this.sideLabel,
+    this.onTap,
+  });
+
+  final String label;
+  final IconData? icon;
+  final String? sideLabel;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: _overviewDevicePillMinHeight,
+        ),
+        child: Align(
+          alignment: Alignment.center,
+          widthFactor: 1,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                ExcludeSemantics(
+                  child: Icon(icon, size: 16, color: colorScheme.primary),
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              if (sideLabel != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: colorScheme.primary.withValues(alpha: 0.24),
+                    ),
+                  ),
+                  child: Text(
+                    sideLabel!,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (onTap == null) return pill;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: pill,
+      ),
     );
   }
 }

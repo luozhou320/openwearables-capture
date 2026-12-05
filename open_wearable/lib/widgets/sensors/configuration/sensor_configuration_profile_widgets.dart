@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/view_models/sensor_profile_service.dart';
 import 'package:open_wearable/widgets/sensors/configuration/sensor_config_option_icon_factory.dart';
 
@@ -79,7 +80,7 @@ class ProfileApplicationBadge extends StatelessWidget {
         border: Border.all(color: border),
       ),
       child: Text(
-        label,
+        context.tr(label),
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: foreground,
               fontWeight: FontWeight.w700,
@@ -148,7 +149,7 @@ class ProfileDetailCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          entry.configName,
+                          context.tr(entry.configName),
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
@@ -173,7 +174,7 @@ class ProfileDetailCard extends StatelessWidget {
                       if (showValueBubbles && entry.samplingLabel != null) ...[
                         const SizedBox(width: 8),
                         ProfileSamplingRatePill(
-                          label: entry.samplingLabel!,
+                          label: context.tr(entry.samplingLabel!),
                           foreground: neutralAccent,
                         ),
                       ],
@@ -182,7 +183,7 @@ class ProfileDetailCard extends StatelessWidget {
                   if (showHelperText) ...[
                     const SizedBox(height: 2),
                     Text(
-                      entry.detailText!,
+                      context.tr(entry.detailText!),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
@@ -316,7 +317,7 @@ class ProfileMixedStateBubble extends StatelessWidget {
           ),
         ),
         child: Text(
-          'Mixed',
+          context.tr('Mixed'),
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontWeight: FontWeight.w700,

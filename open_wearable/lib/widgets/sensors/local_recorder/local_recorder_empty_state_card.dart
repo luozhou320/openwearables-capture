@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 
 class LocalRecorderEmptyStateCard extends StatelessWidget {
   const LocalRecorderEmptyStateCard({super.key});
@@ -20,14 +21,15 @@ class LocalRecorderEmptyStateCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              'No recordings yet',
+              context.tr('No recordings yet'),
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 4),
             Text(
-              'Start a recording session to create your first export.',
+              context
+                  .tr('Start a recording session to create your first export.'),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,

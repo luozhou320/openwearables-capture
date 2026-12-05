@@ -17,10 +17,10 @@ class MockAttitudeTracker extends AttitudeTracker {
   MockAttitudeTracker({
     Function(AttitudeTracker)? didChangeAvailability,
     Attitude? fixedAttitude,
-  })
-      : _fixedAttitude = fixedAttitude,
+  })  : _fixedAttitude = fixedAttitude,
         super() {
-    _attitudeStream = Stream.periodic(const Duration(milliseconds: 100), (count) {
+    _attitudeStream =
+        Stream.periodic(const Duration(milliseconds: 100), (count) {
       final fixedAttitude = AppStorePreviewWearable.isPostureImuFixedModeEnabled
           ? Attitude(
               roll: previewPostureFixedRollDegrees * pi / 180,
@@ -36,9 +36,10 @@ class MockAttitudeTracker extends AttitudeTracker {
         );
       }
       return Attitude(
-          roll: sin(count / 10) * pi / 4,
-          pitch: sin(count / 20) * pi / 4,
-          yaw: sin(count / 30) * pi / 4,);
+        roll: sin(count / 10) * pi / 4,
+        pitch: sin(count / 20) * pi / 4,
+        yaw: sin(count / 30) * pi / 4,
+      );
     });
     didChangeAvailability = didChangeAvailability ?? (_) {};
 

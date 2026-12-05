@@ -15,8 +15,9 @@ class _Stereo implements StereoDevice {
 class _Wearable extends Wearable {
   _Wearable(_Stereo stereo)
       : super(
-            name: 'OpenEarable-Pair',
-            disconnectNotifier: WearableDisconnectNotifier(),) {
+          name: 'OpenEarable-Pair',
+          disconnectNotifier: WearableDisconnectNotifier(),
+        ) {
     registerCapability<StereoDevice>(stereo);
   }
   @override
@@ -32,7 +33,8 @@ void main() {
   test('unknown position is retried on the next view read', () async {
     var reads = 0;
     final ear = _Wearable(
-        _Stereo(() async => ++reads == 1 ? null : DevicePosition.right),);
+      _Stereo(() async => ++reads == 1 ? null : DevicePosition.right),
+    );
     expect(await cache.ensureStereoPosition(ear), isNull);
     expect(await cache.ensureStereoPosition(ear), DevicePosition.right);
     expect(await cache.ensureStereoPosition(ear), DevicePosition.right);
@@ -40,20 +42,24 @@ void main() {
   });
   test('failed position read is retried', () async {
     var reads = 0;
-    final ear = _Wearable(_Stereo(() async {
-      if (++reads == 1) throw StateError('Disconnected');
-      return DevicePosition.left;
-    }),);
+    final ear = _Wearable(
+      _Stereo(() async {
+        if (++reads == 1) throw StateError('Disconnected');
+        return DevicePosition.left;
+      }),
+    );
     await expectLater(cache.ensureStereoPosition(ear), throwsStateError);
     expect(await cache.ensureStereoPosition(ear), DevicePosition.left);
   });
   test('concurrent reads share a pending request', () async {
     var reads = 0;
     final value = Completer<DevicePosition?>();
-    final ear = _Wearable(_Stereo(() {
-      reads++;
-      return value.future;
-    }),);
+    final ear = _Wearable(
+      _Stereo(() {
+        reads++;
+        return value.future;
+      }),
+    );
     final first = cache.ensureStereoPosition(ear);
     final second = cache.ensureStereoPosition(ear);
     expect(identical(first, second), isTrue);
@@ -84,7 +90,9 @@ void main() {
       fresh.complete(DevicePosition.right);
       expect(await newRead, DevicePosition.right);
       expect(
-          cache.cachedStereoPositionFor(newEar.deviceId), DevicePosition.right,);
+        cache.cachedStereoPositionFor(newEar.deviceId),
+        DevicePosition.right,
+      );
     });
   }
 }

@@ -9,6 +9,7 @@ plugins {
 // Code Limit for Google Play: 2100000000
 // Works long enough for us:  2100000000 / (60*24 * 365) = 3995.433789954338 years
 def customVersionCode = (int)(((new Date().getTime() / 1000) - 1749360556) / 60)
+def h10SideBySide = providers.environmentVariable("OPENWEARABLES_H10_SIDE_BY_SIDE").orNull == "1"
 
 android {
     namespace = "edu.kit.teco.openWearable"
@@ -23,15 +24,23 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "edu.kit.teco.openWearable"
+        manifestPlaceholders["openWearablesLabel"] = "OpenWearables"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // This research build targets Android 13+ (including the S24 Ultra).
+        minSdk = 33
         targetSdk = flutter.targetSdkVersion
         versionCode = customVersionCode.toInteger()
         versionName = flutter.versionName
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix h10SideBySide ? ".research.h10" : ".research"
+            if (h10SideBySide) {
+                manifestPlaceholders["openWearablesLabel"] = "OpenWearables H10"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
@@ -45,6 +54,11 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation 'com.github.polarofficial:polar-ble-sdk:8.3.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
 }
 
 kotlin {

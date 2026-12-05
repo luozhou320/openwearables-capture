@@ -3,12 +3,13 @@ import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
-import 'package:open_wearable/models/wearable_connector.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/wearable_display_group.dart';
+import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/common/no_devices_prompt.dart';
 import 'package:open_wearable/widgets/connector_activity_indicator.dart';
-import 'package:open_wearable/widgets/devices/connect_devices_page.dart';
+import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
 import 'package:open_wearable/widgets/devices/device_detail/audio_mode_widget.dart';
 import 'package:open_wearable/widgets/devices/device_detail/device_detail_page.dart';
 import 'package:open_wearable/widgets/devices/device_detail/device_detail_dialog.dart';
@@ -22,9 +23,9 @@ import 'package:open_wearable/widgets/recording_activity_indicator.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
 import 'package:provider/provider.dart';
 
-/// On this page the user can see all connected devices.
+/// Lists connected wearables and the connection entry for each device type.
 ///
-/// Tapping on a device will navigate to the [DeviceDetailPage].
+/// Tapping a device opens its OpenEarable, ElasTech or Polar H10 page.
 class DevicesPage extends StatefulWidget {
   const DevicesPage({super.key});
 
@@ -33,10 +34,35 @@ class DevicesPage extends StatefulWidget {
 }
 
 class _DevicesPageState extends State<DevicesPage> {
-  /// Refreshes the page from system-connected devices through the shared
-  /// connection facade so app-wide connection side effects remain centralized.
-  Future<void> _refreshSystemDevices(BuildContext context) async {
-    await context.read<WearableConnector>().connectToSystemDevices();
+  List<Widget> _captureDeviceRows(BuildContext context, {bool grid = false}) {
+    final recorder = context.read<SensorRecorderProvider>();
+    final margin = grid ? EdgeInsets.zero : null;
+    return [
+      if (recorder.elastechBleInput != null)
+        CaptureDeviceRow.elastech(recorder: recorder, margin: margin),
+      if (recorder.polarSdk.supported)
+        CaptureDeviceRow.polar(recorder: recorder, margin: margin),
+    ];
+  }
+
+  Widget _openEarableConnectionCard(BuildContext context, {bool grid = false}) {
+    return Card(
+      margin: grid
+          ? EdgeInsets.zero
+          : const EdgeInsets.only(bottom: SensorPageSpacing.sectionGap),
+      child: ListTile(
+        leading: const Icon(Icons.headphones_outlined),
+        title: Text(
+          'OpenEarable',
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+        ),
+        subtitle: Text(context.tr('Connect left and right earbuds')),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/connect-devices'),
+      ),
+    );
   }
 
   @override
@@ -62,16 +88,10 @@ class _DevicesPageState extends State<DevicesPage> {
   ) {
     return PlatformScaffold(
       appBar: PlatformAppBar(
-        title: PlatformText("Devices"),
+        title: PlatformText(context.tr('Devices')),
         trailingActions: [
           const AppBarRecordingIndicator(),
           const ConnectorActivityIndicator(),
-          PlatformIconButton(
-            icon: Icon(context.platformIcons.bluetooth),
-            onPressed: () {
-              context.push('/connect-devices');
-            },
-          ),
         ],
       ),
       body: _buildSmallScreenContent(context, wearablesProvider),
@@ -82,23 +102,21 @@ class _DevicesPageState extends State<DevicesPage> {
     BuildContext context,
     WearablesProvider wearablesProvider,
   ) {
-    if (wearablesProvider.wearables.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: () => _refreshSystemDevices(context),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
-          children: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.62,
-              child: Center(
-                child: NoDevicesPrompt(
-                  onScanPressed: () => context.push('/connect-devices'),
-                ),
+    final captureRows = _captureDeviceRows(context);
+    if (wearablesProvider.wearables.isEmpty && captureRows.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.62,
+            child: Center(
+              child: NoDevicesPrompt(
+                onScanPressed: () => context.push('/connect-devices'),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
@@ -122,24 +140,22 @@ class _DevicesPageState extends State<DevicesPage> {
                   .toList(),
         );
 
-        return RefreshIndicator(
-          onRefresh: () => _refreshSystemDevices(context),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: ListView.builder(
-              itemCount: groups.length,
-              itemBuilder: (context, index) {
-                return DeviceRow(
-                  group: groups[index],
-                  onPairCombineChanged: (pairKey, combined) =>
-                      wearablesProvider.setStereoPairKeyCombined(
-                    pairKey: pairKey,
-                    combined: combined,
-                  ),
-                );
-              },
-            ),
-          ),
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
+          children: [
+            _openEarableConnectionCard(context),
+            for (final group in groups)
+              DeviceRow(
+                group: group,
+                onPairCombineChanged: (pairKey, combined) =>
+                    wearablesProvider.setStereoPairKeyCombined(
+                  pairKey: pairKey,
+                  combined: combined,
+                ),
+              ),
+            ...captureRows,
+          ],
         );
       },
     );
@@ -149,6 +165,7 @@ class _DevicesPageState extends State<DevicesPage> {
     BuildContext context,
     WearablesProvider wearablesProvider,
   ) {
+    final captureRows = _captureDeviceRows(context, grid: true);
     return FutureBuilder<List<WearableDisplayGroup>>(
       future: buildWearableDisplayGroups(
         wearablesProvider.wearables,
@@ -169,7 +186,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   .toList(),
         );
 
-        if (groups.isEmpty) {
+        if (groups.isEmpty && captureRows.isEmpty) {
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
@@ -190,43 +207,13 @@ class _DevicesPageState extends State<DevicesPage> {
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
           ),
-          itemCount: groups.length + 1,
+          itemCount: groups.length + captureRows.length + 1,
           itemBuilder: (context, index) {
+            if (index > groups.length) {
+              return captureRows[index - groups.length - 1];
+            }
             if (index == groups.length) {
-              return GestureDetector(
-                onTap: () {
-                  showPlatformModalSheet(
-                    context: context,
-                    builder: (context) => const ConnectDevicesPage(),
-                  );
-                },
-                child: Card(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primaryContainer
-                      .withValues(alpha: 0.45),
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          PlatformIcons(context).add,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        PlatformText(
-                          "Connect Device",
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyLarge
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
+              return _openEarableConnectionCard(context, grid: true);
             }
             return DeviceRow(
               group: groups[index],
@@ -351,7 +338,9 @@ class DeviceRow extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
-                              'Tap to choose left or right device controls',
+                              context.tr(
+                                'Tap to choose left or right device controls',
+                              ),
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall
@@ -507,7 +496,7 @@ class DeviceRow extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Combine stereo pair',
+                context.tr('Combine stereo pair'),
                 style: theme.textTheme.labelLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),

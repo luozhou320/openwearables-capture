@@ -1,9 +1,10 @@
 import 'dart:async';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logger/logger.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/labels/label_group.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_dialogs.dart';
 import 'package:provider/provider.dart';
@@ -20,7 +21,10 @@ import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_reco
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_recording_folder_card.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_see_all_recordings_card.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_storage.dart';
+import 'package:open_wearable/widgets/sensors/local_recorder/recording_session_screen.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
+import '../../settings/research_participant_dialog.dart';
+import 'research_dashboard.dart';
 
 Logger _logger = Logger();
 
@@ -34,11 +38,16 @@ class LocalRecorderView extends StatefulWidget {
 }
 
 class _LocalRecorderViewState extends State<LocalRecorderView> {
+  static const int _startCountdownTotalSeconds = 3;
+
   List<LocalRecorderRecordingFolder> _recordings = [];
   final Set<String> _expandedFolders = {}; // Track which folders are expanded
   Timer? _recordingTimer;
   Duration _elapsedRecording = Duration.zero;
   bool _lastRecordingState = false;
+  bool _isStartingRecording = false;
+  bool _isCountdownOpen = false;
+  bool _replayDemo = false;
   bool _isHandlingStopAction = false;
   bool _turnOffSensorsWhenStopping = false;
   DateTime? _activeRecordingStart;
@@ -55,13 +64,13 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
     if (!mounted) return;
     await showPlatformDialog(
       context: context,
-      builder: (_) => PlatformAlertDialog(
-        title: PlatformText('Error'),
+      builder: (dialogContext) => PlatformAlertDialog(
+        title: PlatformText(dialogContext.tr('Error')),
         content: PlatformText(message),
         actions: [
           PlatformDialogAction(
-            child: PlatformText('OK'),
-            onPressed: () => Navigator.pop(context),
+            child: PlatformText(dialogContext.tr('OK')),
+            onPressed: () => Navigator.pop(dialogContext),
           ),
         ],
       ),
@@ -91,22 +100,25 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
     final name = entity.name;
     final shouldDelete = await showPlatformDialog<bool>(
           context: context,
-          builder: (_) => PlatformAlertDialog(
-            title: PlatformText('Delete recording?'),
+          builder: (dialogContext) => PlatformAlertDialog(
+            title: PlatformText(dialogContext.tr('Delete recording?')),
             content: PlatformText(
-              'This will permanently delete "$name" and all contained files.',
+              dialogContext.trFormat(
+                'This will permanently delete "{name}" and all contained files.',
+                {'name': name},
+              ),
             ),
             actions: [
               PlatformDialogAction(
-                child: PlatformText('Cancel'),
-                onPressed: () => Navigator.pop(context, false),
+                child: PlatformText(dialogContext.tr('Cancel')),
+                onPressed: () => Navigator.pop(dialogContext, false),
               ),
               PlatformDialogAction(
                 cupertino: (_, __) => CupertinoDialogActionData(
                   isDestructiveAction: true,
                 ),
-                child: PlatformText('Delete'),
-                onPressed: () => Navigator.pop(context, true),
+                child: PlatformText(dialogContext.tr('Delete')),
+                onPressed: () => Navigator.pop(dialogContext, true),
               ),
             ],
           ),
@@ -120,7 +132,11 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
       _listRecordings();
     } catch (e) {
       _logger.e('Error deleting recording: $e');
-      await _showErrorDialog('Failed to delete recording: $e');
+      if (mounted) {
+        await _showErrorDialog(
+          context.trFormat('Failed to delete recording: {error}', {'error': e}),
+        );
+      }
       return false;
     }
     return true;
@@ -128,7 +144,8 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
 
   Future<void> _handleStopRecording(SensorRecorderProvider recorder) async {
     if (_isHandlingStopAction) return;
-    final shouldTurnOffSensors = _turnOffSensorsWhenStopping;
+    final shouldTurnOffSensors =
+        _turnOffSensorsWhenStopping && !recorder.isDemoSession;
 
     setState(() {
       _isHandlingStopAction = true;
@@ -147,7 +164,11 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
       await _listRecordings();
     } catch (e) {
       _logger.e('Error stopping recording: $e');
-      await _showErrorDialog('Failed to stop recording: $e');
+      if (mounted) {
+        await _showErrorDialog(
+          context.trFormat('Failed to stop recording: {error}', {'error': e}),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -163,13 +184,17 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
     _recordingTimer?.cancel();
     setState(() {
       _turnOffSensorsWhenStopping = false;
-      _elapsedRecording = DateTime.now().difference(reference);
+      _elapsedRecording =
+          context.read<SensorRecorderProvider>().sessionElapsed ??
+              DateTime.now().difference(reference);
     });
     _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() {
         final base = _activeRecordingStart ?? reference;
-        _elapsedRecording = DateTime.now().difference(base);
+        _elapsedRecording =
+            context.read<SensorRecorderProvider>().sessionElapsed ??
+                DateTime.now().difference(base);
       });
     });
   }
@@ -223,6 +248,7 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final nextRecorder = context.watch<SensorRecorderProvider>();
+    if (nextRecorder.isRecording) _replayDemo = nextRecorder.isDemoSession;
     if (!identical(_recorder, nextRecorder)) {
       _recorder?.removeListener(_handleRecorderUpdate);
       _recorder = nextRecorder;
@@ -239,7 +265,7 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
       if (!mounted) return;
       await LocalRecorderDialogs.showErrorDialog(
         context,
-        'Failed to share file: $e',
+        context.trFormat('Failed to share file: {error}', {'error': e}),
       );
     }
   }
@@ -252,30 +278,103 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
       if (!mounted) return;
       await LocalRecorderDialogs.showErrorDialog(
         context,
-        'Failed to share folder: $e',
+        context.trFormat('Failed to share folder: {error}', {'error': e}),
       );
     }
   }
 
-  Future<void> _startRecording(SensorRecorderProvider recorder) async {
-    final dir = await pickRecordingDirectory();
-    if (dir == null) {
-      await _showErrorDialog('Could not create a recording directory.');
+  Future<void> _openStartCountdown(SensorRecorderProvider recorder) async {
+    if (_isStartingRecording ||
+        _isHandlingStopAction ||
+        _isCountdownOpen ||
+        recorder.isRecording) {
       return;
     }
+    final participant = recorder.participants.selectedProfile;
+    final visit = recorder.participants.activeVisit;
+    final participantSummary = participant == null
+        ? null
+        : visit == null
+            ? '${participant.id} · ${participant.name}'
+            : '${participant.id} · ${participant.name} · ${visit.id}';
+    final labelGroupName =
+        context.read<LabelGroupProvider>().selectedLabelGroup?.name;
+    final captureElasTech = !_replayDemo &&
+        recorder.elastechBleInput?.connected == true &&
+        recorder.elastechBleInput?.notificationReady == true;
 
-    if (!await Files.isDirectoryEmpty(dir)) {
-      if (!mounted) return;
-      final proceed = await _askOverwriteConfirmation(context, dir);
-      if (!proceed) return;
+    setState(() => _isCountdownOpen = true);
+    try {
+      await showRecordingSessionScreen(
+        context: context,
+        totalSeconds: _startCountdownTotalSeconds,
+        participantSummary: participantSummary,
+        labelGroupName: labelGroupName,
+        isDemo: _replayDemo,
+        onPrepareRecording: () => recorder.prepareRecording(
+          captureElasTechBle: captureElasTech,
+          replayDemo: _replayDemo,
+        ),
+        onCommitRecording: () => _startRecording(
+          recorder,
+          captureElasTech: captureElasTech,
+        ),
+        onStopRecording: () => _handleStopRecording(recorder),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isCountdownOpen = false);
+      }
     }
+  }
+
+  Future<void> _startRecording(
+    SensorRecorderProvider recorder, {
+    required bool captureElasTech,
+  }) async {
+    if (_isStartingRecording) return;
+    final visit = _replayDemo ? null : recorder.participants.activeVisit;
+    setState(() => _isStartingRecording = true);
 
     try {
-      await recorder.startRecording(dir);
+      final dir = await pickRecordingDirectory(
+        recordingId: visit?.nextRecordingId,
+      );
+      if (dir == null) {
+        throw StateError('Could not create a recording directory.');
+      }
+      if (!await Files.isDirectoryEmpty(dir)) {
+        if (!mounted) return;
+        final proceed = await _askOverwriteConfirmation(context, dir);
+        if (!proceed) return;
+      }
+      if (!_replayDemo && visit != recorder.participants.activeVisit) {
+        throw StateError('The active visit changed. Start recording again.');
+      }
+      await recorder.startRecording(
+        dir,
+        captureElasTechBle: captureElasTech,
+        replayDemo: _replayDemo,
+      );
       await _listRecordings();
     } catch (e) {
       _logger.e('Error starting recording: $e');
-      await _showErrorDialog('Failed to start recording: $e');
+      if (!mounted) rethrow;
+      final detail = switch (e) {
+        StateError() => context.tr(e.message),
+        TimeoutException() => context.tr(
+            'Bluetooth device did not respond in time. Check earbud connections and try again.',
+          ),
+        _ => '$e',
+      };
+      throw StateError(
+        context.trFormat(
+          'Failed to start recording: {error}',
+          {'error': detail},
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isStartingRecording = false);
     }
   }
 
@@ -283,9 +382,13 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
     try {
       await localRecorderOpenRecordingFile(file);
     } catch (_) {
-      await _showErrorDialog(
-        'Could not open this recording. Use Share file to open it with another app.',
-      );
+      if (mounted) {
+        await _showErrorDialog(
+          context.tr(
+            'Could not open this recording. Use Share file to open it with another app.',
+          ),
+        );
+      }
     }
   }
 
@@ -299,7 +402,26 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
     return Consumer<SensorRecorderProvider>(
       builder: (context, recorder, _) {
         final isRecording = recorder.isRecording;
-        final canStartRecording = recorder.hasSensorsConnected && !isRecording;
+        final participant = recorder.participants.selectedProfile;
+        final visit = recorder.participants.activeVisit;
+        final belt = recorder.elastechBleInput;
+        final beltConnected =
+            belt?.connected == true && belt?.notificationReady == true;
+        final hasInputs = recorder.hasSensorsConnected ||
+            beltConnected ||
+            recorder.hasOfficialPolarInput ||
+            recorder.isAudioInputEnabled ||
+            _replayDemo;
+        final isBusy =
+            _isStartingRecording || _isHandlingStopAction || _isCountdownOpen;
+        final canStartRecording = hasInputs &&
+            !recorder.isRecordingLocked &&
+            !isBusy &&
+            (_replayDemo ||
+                (belt?.connecting != true &&
+                    !recorder.isParticipantChangePending &&
+                    (participant == null || visit != null)));
+        final researchStatus = recorder.researchCaptureStatus;
         final hasRecordings = _recordings.isNotEmpty;
         final latestRecording = hasRecordings ? _recordings.first : null;
         final selectedLabelGroup =
@@ -318,14 +440,43 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
             child: ListView(
               padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
               children: [
+                if (!kIsWeb && !_replayDemo)
+                  Card(
+                    margin: const EdgeInsets.only(
+                      bottom: SensorPageSpacing.sectionGap,
+                    ),
+                    child: ListTile(
+                      leading: const Icon(Icons.badge_outlined),
+                      title: Text(context.tr('Participant')),
+                      subtitle: Text(
+                        recorder.participantLoadError ??
+                            (participant == null
+                                ? context.tr('No participant selected')
+                                : visit == null
+                                    ? '${participant.id} · ${participant.name}\n${context.tr('Start or resume a visit')}'
+                                    : '${participant.id} · ${participant.name}\n'
+                                        '${visit.id} · ${MaterialLocalizations.of(context).formatCompactDate(visit.startedAt.toLocal())}'),
+                      ),
+                      isThreeLine: participant != null,
+                      trailing: recorder.isRecordingLocked
+                          ? null
+                          : const Icon(Icons.chevron_right),
+                      onTap: recorder.isRecordingLocked || isBusy
+                          ? null
+                          : () =>
+                              showResearchParticipantDialog(context, recorder),
+                    ),
+                  ),
                 LocalRecorderRecordingCard(
                   isRecording: isRecording,
-                  hasSensorsConnected: recorder.hasSensorsConnected,
+                  isStartingRecording: _isStartingRecording,
+                  hasSensorsConnected: hasInputs,
                   canStartRecording: canStartRecording,
-                  isHandlingStopAction: _isHandlingStopAction,
+                  isHandlingStopAction:
+                      _isHandlingStopAction || _isStartingRecording,
                   turnOffSensorsWhenStopping: _turnOffSensorsWhenStopping,
                   elapsedRecordingLabel: _formatDuration(_elapsedRecording),
-                  onStartRecording: () => _startRecording(recorder),
+                  onStartRecording: () => _openStartCountdown(recorder),
                   onTurnOffSensorsWhenStoppingChanged: (value) {
                     setState(() {
                       _turnOffSensorsWhenStopping = value;
@@ -334,22 +485,61 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
                   onStopRecording: () => _handleStopRecording(recorder),
                   labelControls: labelControls,
                 ),
+                if (!kIsWeb)
+                  ResearchDashboard(
+                    usesEarableSdStorage: recorder.usesEarableSdStorage,
+                    recordPhoneAudio: recorder.isAudioInputEnabled,
+                    audioInputLabel: recorder.appliedAudioInputSource?.label ??
+                        recorder.selectedAudioInputSource?.label,
+                    audioInputSelectionPending:
+                        recorder.isAudioInputSelectionPending,
+                    polar: recorder.polarSdk,
+                    telemetry: recorder.captureTelemetry,
+                    wearables: context.watch<WearablesProvider>().wearables,
+                    recording: isRecording,
+                    busy: isBusy,
+                    demo: _replayDemo,
+                    onDemoChanged: (value) =>
+                        setState(() => _replayDemo = value),
+                    beltEnabled: beltConnected,
+                    beltStatus: belt == null
+                        ? null
+                        : belt.error ??
+                            (isRecording && beltConnected && !_replayDemo
+                                ? researchStatus
+                                : null),
+                  ),
+                if (isRecording && researchStatus != null)
+                  OutlinedButton(
+                    onPressed: _isHandlingStopAction
+                        ? null
+                        : recorder.markResearchSyncEvent,
+                    child: Text(context.tr('Mark sync event')),
+                  ),
                 const SizedBox(height: SensorPageSpacing.sectionGap),
                 Text(
-                  "Recordings",
+                  context.tr('Recordings'),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (!hasRecordings) const LocalRecorderEmptyStateCard(),
                 if (latestRecording != null)
                   LocalRecorderRecordingFolderCard(
                     folder: latestRecording,
-                    isCurrentRecording: isRecording,
+                    isCurrentRecording: isRecording ||
+                        _isStartingRecording ||
+                        _isHandlingStopAction,
                     isExpanded: _expandedFolders.contains(latestRecording.path),
                     files: _expandedFolders.contains(latestRecording.path)
                         ? _getFilesInFolder(latestRecording)
                         : const <LocalRecorderRecordingFile>[],
-                    updatedLabel:
-                        'Updated ${localRecorderFormatDateTime(latestRecording.updatedAt)}',
+                    updatedLabel: context.trFormat(
+                      'Updated {time}',
+                      {
+                        'time': localRecorderFormatDateTime(
+                          latestRecording.updatedAt,
+                        ),
+                      },
+                    ),
                     onToggleExpanded: () async {
                       final path = latestRecording.path;
                       final isExpanding = !_expandedFolders.contains(path);
@@ -396,7 +586,9 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
                 LocalRecorderSeeAllRecordingsTile(
                   recordingCount: _recordings.length,
                   onTap: () => _openAllRecordingsPage(
-                    isRecording: isRecording,
+                    isRecording: isRecording ||
+                        _isStartingRecording ||
+                        _isHandlingStopAction,
                   ),
                 ),
               ],
@@ -429,11 +621,20 @@ class _LocalRecorderLabelSection extends StatelessWidget {
         if (group != null) ...[
           if (!isRecording) const SizedBox(height: 14),
           Text(
-            isRecording ? 'Current Segment' : 'Available Labels',
+            context.tr(isRecording ? 'Current Segment' : 'Available Labels'),
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
+          if (!isRecording) ...[
+            const SizedBox(height: 2),
+            Text(
+              context.tr('Start recording to tap labels in the floating bar.'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           ActiveLabelBar(
             labelGroup: group,
@@ -453,19 +654,21 @@ Future<bool> _askOverwriteConfirmation(
   return await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: PlatformText('Directory not empty'),
+          title: PlatformText(ctx.tr('Directory not empty')),
           content: PlatformText(
-              '"$dirPath" already contains files or folders.\n\n'
-              'New sensor files will be added; existing files with the same '
-              'names will be overwritten. Continue anyway?'),
+            ctx.trFormat(
+              '"{dir}" already contains files or folders.\n\nNew sensor files will be added; existing files with the same names will be overwritten. Continue anyway?',
+              {'dir': dirPath},
+            ),
+          ),
           actions: [
             PlatformTextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: PlatformText('Cancel'),
+              child: PlatformText(ctx.tr('Cancel')),
             ),
             PlatformTextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: PlatformText('Continue'),
+              child: PlatformText(ctx.tr('Continue')),
             ),
           ],
         ),

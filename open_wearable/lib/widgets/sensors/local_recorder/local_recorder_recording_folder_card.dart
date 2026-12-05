@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/widgets/recording_activity_indicator.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_models.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
@@ -59,7 +60,9 @@ class LocalRecorderRecordingFolderCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              isCurrentRecording ? 'Active recording' : updatedLabel,
+              isCurrentRecording
+                  ? context.tr('Active recording')
+                  : updatedLabel,
             ),
             trailing: isCurrentRecording
                 ? const RecordingActivityIndicator(
@@ -71,12 +74,12 @@ class LocalRecorderRecordingFolderCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        tooltip: 'Share folder',
+                        tooltip: context.tr('Share folder'),
                         onPressed: onShareFolder,
                         icon: Icon(Icons.ios_share, color: colorScheme.primary),
                       ),
                       IconButton(
-                        tooltip: 'Delete folder',
+                        tooltip: context.tr('Delete folder'),
                         onPressed: onDeleteFolder,
                         icon: Icon(
                           Icons.delete_outline,
@@ -108,7 +111,9 @@ class LocalRecorderRecordingFolderCard extends StatelessWidget {
                               height: 24,
                             ),
                             iconSize: 24,
-                            tooltip: isSelected ? 'Deselect' : 'Select',
+                            tooltip: context.tr(
+                              isSelected ? 'Deselect' : 'Select',
+                            ),
                             onPressed: onSelectionToggle,
                             icon: Icon(
                               isSelected
@@ -135,7 +140,7 @@ class LocalRecorderRecordingFolderCard extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'No files in this folder',
+                  context.tr('No files in this folder'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -189,7 +194,7 @@ class _LocalRecorderRecordingFileTile extends StatelessWidget {
       ),
       subtitle: Text(fileSize),
       trailing: IconButton(
-        tooltip: 'Share file',
+        tooltip: context.tr('Share file'),
         icon: const Icon(Icons.ios_share, size: 20),
         onPressed: onShare,
       ),

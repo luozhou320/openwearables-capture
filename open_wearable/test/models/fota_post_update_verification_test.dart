@@ -286,18 +286,25 @@ void main() {
       bloc.show(UpdateFirmwareStateHistory(UpdateFirmware('Validate'), []));
       await tester.pump();
       expect(armedIds, isNull, reason: 'Initial validation is before reboot');
-      bloc.show(UpdateFirmwareStateHistory(UpdateFirmware('Reset'), [
-        UpdateFirmware('Validate'),
-      ]),);
+      bloc.show(
+        UpdateFirmwareStateHistory(UpdateFirmware('Reset'), [
+          UpdateFirmware('Validate'),
+        ]),
+      );
       await tester.pump();
-      expect(armedIds, isNull,
-          reason: 'Recovery resets before upload must not verify',);
+      expect(
+        armedIds,
+        isNull,
+        reason: 'Recovery resets before upload must not verify',
+      );
       expect(find.textContaining('Verification in progress'), findsNothing);
       expect(find.text('Abort Update'), findsOneWidget);
       if (outcome == 'verified') {
-        bloc.show(UpdateFirmwareStateHistory(UpdateFirmware('Test'), [
-          UpdateProgressFirmware('Upload', 100, 1),
-        ]),);
+        bloc.show(
+          UpdateFirmwareStateHistory(UpdateFirmware('Test'), [
+            UpdateProgressFirmware('Upload', 100, 1),
+          ]),
+        );
         await tester.pump();
         await tester.tap(find.text('Abort Update'));
         await tester.pump(const Duration(milliseconds: 300));

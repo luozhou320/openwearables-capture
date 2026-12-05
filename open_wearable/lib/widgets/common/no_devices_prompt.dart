@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 
 class NoDevicesPrompt extends StatelessWidget {
   final VoidCallback onScanPressed;
@@ -40,7 +41,7 @@ class NoDevicesPrompt extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 280),
             child: Text(
-              title,
+              context.tr(title),
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w800,
@@ -51,7 +52,7 @@ class NoDevicesPrompt extends StatelessWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 280),
             child: Text(
-              subtitle,
+              context.tr(subtitle),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
@@ -62,7 +63,7 @@ class NoDevicesPrompt extends StatelessWidget {
           FilledButton.icon(
             onPressed: onScanPressed,
             icon: const Icon(Icons.search_rounded, size: 18),
-            label: const Text('Scan for devices'),
+            label: Text(context.tr('Scan for devices')),
           ),
         ],
       ),

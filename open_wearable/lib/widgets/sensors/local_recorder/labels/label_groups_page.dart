@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widget_previews.dart';
 import 'package:provider/provider.dart';
 
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
 
 import '../../../../models/labels/label.dart';
@@ -20,10 +21,10 @@ class LabelGroupsPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Label Groups'),
+        title: Text(context.tr('Label Groups')),
         actions: [
           IconButton(
-            tooltip: 'Create',
+            tooltip: context.tr('Create'),
             icon: const Icon(Icons.add),
             onPressed: () async {
               await Navigator.of(context).push(
@@ -36,8 +37,10 @@ class LabelGroupsPage extends StatelessWidget {
         ],
       ),
       body: groups.isEmpty
-          ? const Center(
-              child: Text('No label groups yet. Tap + to create one.'),
+          ? Center(
+              child: Text(
+                context.tr('No label groups yet. Tap + to create one.'),
+              ),
             )
           : ListView.separated(
               itemCount: groups.length,
@@ -46,12 +49,17 @@ class LabelGroupsPage extends StatelessWidget {
                 final group = groups[index];
                 return ListTile(
                   title: Text(group.name),
-                  subtitle: Text('${group.labels.length} labels'),
+                  subtitle: Text(
+                    context.trFormat(
+                      '{count} labels',
+                      {'count': group.labels.length},
+                    ),
+                  ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        tooltip: 'Edit',
+                        tooltip: context.tr('Edit'),
                         icon: const Icon(Icons.edit_outlined),
                         onPressed: () async {
                           await Navigator.of(context).push(
@@ -63,7 +71,7 @@ class LabelGroupsPage extends StatelessWidget {
                         },
                       ),
                       IconButton(
-                        tooltip: 'Delete',
+                        tooltip: context.tr('Delete'),
                         icon: Icon(
                           Icons.delete_outline,
                           color: colorScheme.error,
@@ -71,24 +79,29 @@ class LabelGroupsPage extends StatelessWidget {
                         onPressed: () async {
                           final ok = await showDialog<bool>(
                                 context: context,
-                                builder: (_) => AlertDialog(
-                                  title: const Text('Delete label group?'),
+                                builder: (dialogContext) => AlertDialog(
+                                  title: Text(
+                                    dialogContext.tr('Delete label group?'),
+                                  ),
                                   content: Text(
-                                    'Delete "${group.name}"? This cannot be undone.',
+                                    dialogContext.trFormat(
+                                      'Delete "{name}"? This cannot be undone.',
+                                      {'name': group.name},
+                                    ),
                                   ),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
-                                          Navigator.pop(context, false),
-                                      child: const Text('Cancel'),
+                                          Navigator.pop(dialogContext, false),
+                                      child: Text(dialogContext.tr('Cancel')),
                                     ),
                                     TextButton(
                                       style: TextButton.styleFrom(
                                         foregroundColor: colorScheme.error,
                                       ),
                                       onPressed: () =>
-                                          Navigator.pop(context, true),
-                                      child: const Text('Delete'),
+                                          Navigator.pop(dialogContext, true),
+                                      child: Text(dialogContext.tr('Delete')),
                                     ),
                                   ],
                                 ),

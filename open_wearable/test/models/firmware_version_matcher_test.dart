@@ -35,7 +35,9 @@ void main() {
     test('release tag prefixes match device labels without partial numbers',
         () {
       expect(
-          firmwareVersionsMatch('v2.2.9', '2.2.9-dev.104+ge22638ad'), isTrue,);
+        firmwareVersionsMatch('v2.2.9', '2.2.9-dev.104+ge22638ad'),
+        isTrue,
+      );
       expect(firmwareVersionsMatch('v2.2.9', '2.2.90'), isFalse);
       expect(firmwareVersionsMatch('2.2.9.1', '2.2.9'), isFalse);
     });

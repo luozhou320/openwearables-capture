@@ -33,7 +33,8 @@ void main() {
   test('tracks connections and disconnects while disabled and across stops',
       () async {
     final manager = _Manager();
-    final server = WebSocketIpcServer(wearableManager: manager, audioPlaybackService: _Audio());
+    final server = WebSocketIpcServer(
+        wearableManager: manager, audioPlaybackService: _Audio());
     final oldNotifier = WearableDisconnectNotifier();
     final newNotifier = WearableDisconnectNotifier();
     manager.connections.add(_Wearable('left', oldNotifier));

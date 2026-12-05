@@ -626,8 +626,7 @@ class _SlotEraseAction extends StatelessWidget {
     if (!canErase) {
       return _SlotEraseNotice(
         icon: Icons.lock_outline_rounded,
-        text:
-            'This slot is protected because it is primary or active.',
+        text: 'This slot is protected because it is primary or active.',
       );
     }
 

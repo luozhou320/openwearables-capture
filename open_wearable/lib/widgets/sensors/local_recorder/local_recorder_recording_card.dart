@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/widgets/recording_activity_indicator.dart';
 
 class LocalRecorderRecordingCard extends StatelessWidget {
@@ -6,9 +7,14 @@ class LocalRecorderRecordingCard extends StatelessWidget {
   final bool hasSensorsConnected;
   final bool canStartRecording;
   final bool isHandlingStopAction;
+  final bool isStartingRecording;
+  final int? countdownSecondsRemaining;
+  final int countdownTotalSeconds;
   final bool turnOffSensorsWhenStopping;
   final String elapsedRecordingLabel;
   final VoidCallback? onStartRecording;
+  final VoidCallback? onCancelCountdown;
+  final VoidCallback? onStartNow;
   final ValueChanged<bool>? onTurnOffSensorsWhenStoppingChanged;
   final VoidCallback? onStopRecording;
   final Widget? labelControls;
@@ -19,9 +25,14 @@ class LocalRecorderRecordingCard extends StatelessWidget {
     required this.hasSensorsConnected,
     required this.canStartRecording,
     required this.isHandlingStopAction,
+    this.isStartingRecording = false,
+    this.countdownSecondsRemaining,
+    this.countdownTotalSeconds = 3,
     this.turnOffSensorsWhenStopping = false,
     required this.elapsedRecordingLabel,
     required this.onStartRecording,
+    this.onCancelCountdown,
+    this.onStartNow,
     this.onTurnOffSensorsWhenStoppingChanged,
     required this.onStopRecording,
     this.labelControls,
@@ -31,26 +42,51 @@ class LocalRecorderRecordingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final countdownSeconds = countdownSecondsRemaining;
+    final isCountingDown = !isRecording && countdownSeconds != null;
+    final isStarting = !isRecording && isStartingRecording;
+
     final statusIcon = isRecording
         ? Icons.fiber_manual_record
-        : hasSensorsConnected
-            ? Icons.sensors
-            : Icons.sensors_off;
+        : isCountingDown
+            ? Icons.hourglass_top_rounded
+            : isStarting
+                ? Icons.sync_rounded
+                : hasSensorsConnected
+                    ? Icons.sensors
+                    : Icons.sensors_off;
     final statusColor = isRecording
         ? colorScheme.error
-        : hasSensorsConnected
+        : (isCountingDown || isStarting || hasSensorsConnected)
             ? colorScheme.primary
             : colorScheme.onSurfaceVariant;
     final statusTitle = isRecording
-        ? 'Recording in progress'
-        : hasSensorsConnected
-            ? 'Ready to record'
-            : 'No sensors connected';
+        ? context.tr('Recording in progress')
+        : isCountingDown
+            ? context.trFormat(
+                'Starting in {seconds} s',
+                {'seconds': countdownSeconds},
+              )
+            : isStarting
+                ? context.tr('Starting devices…')
+                : context.tr(
+                    hasSensorsConnected
+                        ? 'Ready to record'
+                        : 'No sensors connected',
+                  );
     final statusSubtitle = isRecording
-        ? 'Capturing live Bluetooth sensor data.'
-        : hasSensorsConnected
-            ? 'Start a session to capture live Bluetooth sensor data.'
-            : 'Connect a wearable with sensors to start recording.';
+        ? context.tr('Capturing the selected device inputs.')
+        : isCountingDown
+            ? context.tr(
+                'Prepare participant; sensors start when the countdown finishes.',
+              )
+            : isStarting
+                ? context.tr('Syncing device clocks and initializing storage.')
+                : context.tr(
+                    hasSensorsConnected
+                        ? 'Start a session to capture the connected inputs.'
+                        : 'Connect a device in Devices to start recording.',
+                  );
 
     return Card(
       margin: EdgeInsets.zero,
@@ -69,12 +105,17 @@ class LocalRecorderRecordingCard extends StatelessWidget {
             const SizedBox(height: 16),
             _RecorderActionArea(
               isRecording: isRecording,
+              isStartingRecording: isStarting,
+              countdownSecondsRemaining: isCountingDown ? countdownSeconds : null,
+              countdownTotalSeconds: countdownTotalSeconds,
               hasSensorsConnected: hasSensorsConnected,
               canStartRecording: canStartRecording,
               isHandlingStopAction: isHandlingStopAction,
               turnOffSensorsWhenStopping: turnOffSensorsWhenStopping,
               elapsedRecordingLabel: elapsedRecordingLabel,
               onStartRecording: onStartRecording,
+              onCancelCountdown: onCancelCountdown,
+              onStartNow: onStartNow,
               onTurnOffSensorsWhenStoppingChanged:
                   onTurnOffSensorsWhenStoppingChanged,
               onStopRecording: onStopRecording,
@@ -141,7 +182,7 @@ class _RecorderHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Local Recorder',
+                context.tr('Local Recorder'),
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -172,39 +213,62 @@ class _RecorderHeader extends StatelessWidget {
 class _RecorderActionArea extends StatelessWidget {
   const _RecorderActionArea({
     required this.isRecording,
+    required this.isStartingRecording,
+    required this.countdownSecondsRemaining,
+    required this.countdownTotalSeconds,
     required this.hasSensorsConnected,
     required this.canStartRecording,
     required this.isHandlingStopAction,
     required this.turnOffSensorsWhenStopping,
     required this.elapsedRecordingLabel,
     required this.onStartRecording,
+    required this.onCancelCountdown,
+    required this.onStartNow,
     required this.onTurnOffSensorsWhenStoppingChanged,
     required this.onStopRecording,
   });
 
   final bool isRecording;
+  final bool isStartingRecording;
+  final int? countdownSecondsRemaining;
+  final int countdownTotalSeconds;
   final bool hasSensorsConnected;
   final bool canStartRecording;
   final bool isHandlingStopAction;
   final bool turnOffSensorsWhenStopping;
   final String elapsedRecordingLabel;
   final VoidCallback? onStartRecording;
+  final VoidCallback? onCancelCountdown;
+  final VoidCallback? onStartNow;
   final ValueChanged<bool>? onTurnOffSensorsWhenStoppingChanged;
   final VoidCallback? onStopRecording;
 
   @override
   Widget build(BuildContext context) {
+    final countdown = countdownSecondsRemaining;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _RecorderPrimaryButton(
-          isRecording: isRecording,
-          canStartRecording: canStartRecording,
-          isHandlingStopAction: isHandlingStopAction,
-          onStartRecording: onStartRecording,
-          onStopRecording: onStopRecording,
-        ),
-        if (!isRecording && !hasSensorsConnected)
+        if (countdown != null)
+          _CountdownBanner(
+            secondsRemaining: countdown,
+            totalSeconds: countdownTotalSeconds,
+            onCancel: onCancelCountdown,
+            onStartNow: onStartNow,
+          )
+        else
+          _RecorderPrimaryButton(
+            isRecording: isRecording,
+            isStartingRecording: isStartingRecording,
+            canStartRecording: canStartRecording,
+            isHandlingStopAction: isHandlingStopAction,
+            onStartRecording: onStartRecording,
+            onStopRecording: onStopRecording,
+          ),
+        if (!isRecording &&
+            !isStartingRecording &&
+            countdown == null &&
+            !hasSensorsConnected)
           const _NoSensorsMessage()
         else if (isRecording) ...[
           const SizedBox(height: 8),
@@ -221,9 +285,132 @@ class _RecorderActionArea extends StatelessWidget {
   }
 }
 
+class _CountdownBanner extends StatelessWidget {
+  const _CountdownBanner({
+    required this.secondsRemaining,
+    required this.totalSeconds,
+    required this.onCancel,
+    required this.onStartNow,
+  });
+
+  final int secondsRemaining;
+  final int totalSeconds;
+  final VoidCallback? onCancel;
+  final VoidCallback? onStartNow;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final progress =
+        totalSeconds > 0 ? (secondsRemaining / totalSeconds).clamp(0.0, 1.0) : 0.0;
+
+    return Semantics(
+      key: const Key('recording-start-countdown'),
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.primaryContainer.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.primary.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 4,
+                        backgroundColor: colors.outlineVariant.withValues(
+                          alpha: 0.4,
+                        ),
+                      ),
+                      Text(
+                        '$secondsRemaining',
+                        key: const Key('recording-countdown-digit'),
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: colors.primary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        context.tr('Get ready to record'),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        context.trFormat(
+                          'Starting in {seconds} s',
+                          {'seconds': secondsRemaining},
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const Key('cancel-recording-countdown'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: onCancel,
+                    child: Text(context.tr('Cancel')),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    key: const Key('skip-recording-countdown'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: onStartNow,
+                    icon: const Icon(Icons.play_arrow),
+                    label: Text(context.tr('Start Now')),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _RecorderPrimaryButton extends StatelessWidget {
   const _RecorderPrimaryButton({
     required this.isRecording,
+    required this.isStartingRecording,
     required this.canStartRecording,
     required this.isHandlingStopAction,
     required this.onStartRecording,
@@ -231,6 +418,7 @@ class _RecorderPrimaryButton extends StatelessWidget {
   });
 
   final bool isRecording;
+  final bool isStartingRecording;
   final bool canStartRecording;
   final bool isHandlingStopAction;
   final VoidCallback? onStartRecording;
@@ -251,9 +439,28 @@ class _RecorderPrimaryButton extends StatelessWidget {
             : null,
         onPressed: isRecording
             ? (isHandlingStopAction ? null : onStopRecording)
-            : (canStartRecording ? onStartRecording : null),
-        icon: Icon(isRecording ? Icons.stop : Icons.play_arrow),
-        label: Text(isRecording ? 'Stop Recording' : 'Start Recording'),
+            : (canStartRecording && !isStartingRecording
+                ? onStartRecording
+                : null),
+        icon: isStartingRecording
+            ? SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              )
+            : Icon(isRecording ? Icons.stop : Icons.play_arrow),
+        label: Text(
+          context.tr(
+            isRecording
+                ? 'Stop Recording'
+                : isStartingRecording
+                    ? 'Starting…'
+                    : 'Start Recording',
+          ),
+        ),
       ),
     );
   }
@@ -270,7 +477,7 @@ class _NoSensorsMessage extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Text(
-        'No connected sensors detected yet.',
+        context.tr('No connected sensors detected yet.'),
         style: theme.textTheme.bodySmall?.copyWith(
           color: colorScheme.onSurfaceVariant,
         ),
@@ -307,7 +514,7 @@ class _RecordingDetails extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Elapsed Time',
+          context.tr('Elapsed Time'),
           style: theme.textTheme.labelMedium?.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),
@@ -357,7 +564,7 @@ class _StopSensorsOption extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Turn off sensors after stopping',
+                context.tr('Turn off sensors after stopping'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,

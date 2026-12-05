@@ -132,8 +132,15 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
           .toList(),
     );
 
+    final usePolarSdk =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final scannedDevices = _scanSnapshot.discoveredDevices
         .where((device) => !connectedDeviceIds.contains(device.id))
+        .where(
+          (device) =>
+              !usePolarSdk ||
+              !device.name.trim().toLowerCase().startsWith('polar h10'),
+        )
         .toList();
     final thisDeviceEntry = _thisDeviceEntry;
     final allAvailableDevices = [
@@ -621,10 +628,13 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
     final connector = context.read<WearableConnector>();
 
     try {
+      logger.i('Manual connection requested: ${device.name} (${device.id})');
       if (_scanSnapshot.isScanning) {
         await ConnectDevicesScanSession.stopScanning();
       }
+      logger.i('Starting wearable initialization: ${device.id}');
       await connector.connect(device);
+      logger.i('Wearable initialization complete: ${device.id}');
       ConnectDevicesScanSession.removeDiscoveredDevice(device.id);
     } catch (e, stackTrace) {
       if (_isAlreadyConnectedError(e, device)) {

@@ -159,6 +159,13 @@ class ConnectDevicesScanSession {
     final currentSubscription = _scanSubscription;
     _scanSubscription = null;
     await currentSubscription?.cancel();
+    if (currentSubscription != null) {
+      try {
+        await _wearableManager.stopScan();
+      } catch (error) {
+        logger.w('Failed to stop manual BLE scan: $error');
+      }
+    }
   }
 
   static void _emit(ConnectDevicesScanSnapshot next) {

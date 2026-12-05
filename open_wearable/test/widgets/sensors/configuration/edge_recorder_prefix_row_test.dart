@@ -34,8 +34,11 @@ void main() {
     testWidgets('rejects invalid prefix ${prefix.length}: $prefix',
         (tester) async {
       final manager = _FakeEdgeRecorderManager('original_');
-      await tester.pumpWidget(MaterialApp(
-          home: Scaffold(body: EdgeRecorderPrefixRow(manager: manager)),),);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: EdgeRecorderPrefixRow(manager: manager)),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('On-Device Filename Prefix'));
       await tester.pumpAndSettle();
@@ -51,8 +54,11 @@ void main() {
 
   testWidgets('accepts 63 characters after trimming', (tester) async {
     final manager = _FakeEdgeRecorderManager('old_');
-    await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: EdgeRecorderPrefixRow(manager: manager)),),);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: EdgeRecorderPrefixRow(manager: manager)),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('On-Device Filename Prefix'));
     await tester.pumpAndSettle();
@@ -67,10 +73,16 @@ void main() {
       (tester) async {
     final primary = _FakeEdgeRecorderManager('old_');
     final paired = _FakeEdgeRecorderManager('old_')..fail = true;
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
         home: Scaffold(
-            body: EdgeRecorderPrefixRow(
-                manager: primary, pairedManager: paired,),),),);
+          body: EdgeRecorderPrefixRow(
+            manager: primary,
+            pairedManager: paired,
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('On-Device Filename Prefix'));
     await tester.pumpAndSettle();
@@ -80,7 +92,9 @@ void main() {
     expect(primary.prefix, 'new_');
     expect(paired.prefix, 'old_');
     expect(
-        find.textContaining('Could not update paired device'), findsOneWidget,);
+      find.textContaining('Could not update paired device'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();

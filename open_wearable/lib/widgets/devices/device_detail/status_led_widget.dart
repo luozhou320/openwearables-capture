@@ -55,8 +55,10 @@ class _StatusLEDControlWidgetState extends State<StatusLEDControlWidget> {
     });
   }
 
-  Future<void> _applyState(
-      {required bool disable, required bool override,}) async {
+  Future<void> _applyState({
+    required bool disable,
+    required bool override,
+  }) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {

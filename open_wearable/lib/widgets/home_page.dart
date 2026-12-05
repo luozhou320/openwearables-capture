@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
-import 'package:open_wearable/apps/widgets/apps_page.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/widgets/devices/devices_page.dart';
 import 'package:open_wearable/widgets/home_page_overview.dart';
 import 'package:open_wearable/widgets/settings/settings_page.dart';
@@ -11,7 +11,7 @@ import 'sensors/sensor_page.dart';
 const int _overviewIndex = 0;
 const int _devicesIndex = 1;
 const int _sensorsIndex = 2;
-const int _sectionCount = 5;
+const int _sectionCount = 4;
 
 const double _largeScreenBreakpoint = 960;
 const String _appIconAsset =
@@ -67,11 +67,6 @@ class _HomePageState extends State<HomePage> {
         selectedIcon: Icons.ssid_chart,
       ),
       _HomeDestination(
-        title: 'Apps',
-        icon: Icons.apps_outlined,
-        selectedIcon: Icons.apps,
-      ),
-      _HomeDestination(
         title: 'Settings',
         icon: Icons.settings_outlined,
         selectedIcon: Icons.settings,
@@ -81,12 +76,10 @@ class _HomePageState extends State<HomePage> {
     _sections = [
       OverviewPage(
         onDeviceSectionRequested: () => _jumpToSection(_devicesIndex),
-        onConnectRequested: _openConnectDevices,
         onSensorTabRequested: _openSensorsTab,
       ),
       const DevicesPage(),
       SensorPage(controller: _sensorPageController),
-      const AppsPage(),
       SettingsPage(
         onLogsRequested: _openLogFiles,
         onConnectRequested: _openConnectDevices,
@@ -137,7 +130,7 @@ class _HomePageState extends State<HomePage> {
             (destination) => BottomNavigationBarItem(
               icon: Icon(destination.icon),
               activeIcon: Icon(destination.selectedIcon),
-              label: destination.title,
+              label: context.tr(destination.title),
             ),
           )
           .toList(),
@@ -169,7 +162,7 @@ class _HomePageState extends State<HomePage> {
                     (destination) => NavigationRailDestination(
                       icon: Icon(destination.icon),
                       selectedIcon: Icon(destination.selectedIcon),
-                      label: Text(destination.title),
+                      label: Text(context.tr(destination.title)),
                     ),
                   )
                   .toList(),

@@ -3,6 +3,7 @@ import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart' hide logger;
 import 'package:open_wearable/app_store_preview.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/wearable_display_group.dart';
 import 'package:open_wearable/view_models/sensor_configuration_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
@@ -42,7 +43,7 @@ class SensorConfigurationView extends StatelessWidget {
       return ListView(
         padding: SensorPageSpacing.pagePaddingWithBottomInset(context),
         children: [
-          const Center(child: Text('No devices connected')),
+          Center(child: Text(context.tr('No devices connected'))),
           const SizedBox(height: 12),
           if (MicrophoneConfigurationCard.isSupported) ...[
             const MicrophoneConfigurationCard(),
@@ -79,7 +80,20 @@ class SensorConfigurationView extends StatelessWidget {
           groups: groups,
           wearablesProvider: wearablesProvider,
         );
+        final captureLocked =
+            context.watch<SensorRecorderProvider?>()?.isRecordingLocked ??
+                false;
         final sections = <Widget>[
+          if (captureLocked)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                context.tr(
+                  'Configuration is locked while recording. Stop the session to make changes.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           ...groups.map(
             (group) => _buildGroupConfigurationRow(
               group: group,
@@ -260,9 +274,13 @@ class SensorConfigurationView extends StatelessWidget {
     BuildContext context, {
     required List<_ConfigApplyTarget> targets,
   }) {
+    final captureLocked =
+        context.watch<SensorRecorderProvider?>()?.isRecordingLocked ?? false;
     return PlatformElevatedButton(
-      onPressed: () => _applyConfigurations(context, targets: targets),
-      child: PlatformText('Apply Profiles'),
+      onPressed: captureLocked
+          ? null
+          : () => _applyConfigurations(context, targets: targets),
+      child: PlatformText(context.tr('Apply Profiles')),
     );
   }
 
@@ -325,7 +343,9 @@ class SensorConfigurationView extends StatelessWidget {
     required List<_ConfigApplyTarget> targets,
   }) async {
     final recorderProvider = context.read<SensorRecorderProvider>();
+    if (recorderProvider.isRecordingLocked) return;
     final audioApplied = await recorderProvider.applySelectedAudioInputSource();
+    if (recorderProvider.isRecordingLocked) return;
     int actionableCount = 0;
 
     bool didApplyMicrophoneConfiguration = false;
@@ -340,6 +360,7 @@ class SensorConfigurationView extends StatelessWidget {
       actionableCount +=
           primaryEntriesToApply.length + mirroredEntriesToApply.length;
       for (final entry in primaryEntriesToApply) {
+        if (recorderProvider.isRecordingLocked) return;
         final SensorConfiguration config = entry.$1;
         final SensorConfigurationValue value = entry.$2;
         if (config.name.toLowerCase().contains('microphone')) {
@@ -351,6 +372,7 @@ class SensorConfigurationView extends StatelessWidget {
       }
 
       for (final entry in mirroredEntriesToApply) {
+        if (recorderProvider.isRecordingLocked) return;
         final SensorConfiguration config = entry.$1;
         final SensorConfigurationValue value = entry.$2;
         if (config.name.toLowerCase().contains('microphone')) {
@@ -375,7 +397,7 @@ class SensorConfigurationView extends StatelessWidget {
     if (actionableCount == 0 && !audioApplied) {
       AppToast.show(
         context,
-        message: 'No pending sensor settings to apply.',
+        message: context.tr('No pending sensor settings to apply.'),
         type: AppToastType.info,
         icon: Icons.info_outline_rounded,
       );
@@ -384,9 +406,11 @@ class SensorConfigurationView extends StatelessWidget {
 
     AppToast.show(
       context,
-      message: actionConfigMessage(
-        appliedSensorSettings: actionableCount,
-        appliedAudioInput: audioApplied,
+      message: context.tr(
+        actionConfigMessage(
+          appliedSensorSettings: actionableCount,
+          appliedAudioInput: audioApplied,
+        ),
       ),
       type: AppToastType.success,
       icon: Icons.check_circle_outline_rounded,
@@ -425,7 +449,7 @@ class SensorConfigurationView extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Sampling & bandwidth guidance',
+                    context.tr('Sampling & bandwidth guidance'),
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -435,21 +459,25 @@ class SensorConfigurationView extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'High sensor counts and aggressive sampling rates can exceed bandwidth and cause dropped samples.',
+              context.tr(
+                'High sensor counts and aggressive sampling rates can exceed bandwidth and cause dropped samples.',
+              ),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 10),
             _buildGuidanceItem(
               context,
-              'Enable only the sensors needed for this session.',
+              context.tr('Enable only the sensors needed for this session.'),
             ),
             _buildGuidanceItem(
               context,
-              'Lower sampling rates for non-critical signals.',
+              context.tr('Lower sampling rates for non-critical signals.'),
             ),
             _buildGuidanceItem(
               context,
-              'For high-rate recordings, recording to the on-board memory of the device is preferred (if available).',
+              context.tr(
+                'For high-rate recordings, recording to the on-board memory of the device is preferred (if available).',
+              ),
             ),
           ],
         ),
@@ -614,7 +642,7 @@ class SensorConfigurationView extends StatelessWidget {
                   ),
                   child: Center(
                     child: PlatformText(
-                      "No devices connected",
+                      context.tr('No devices connected'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),

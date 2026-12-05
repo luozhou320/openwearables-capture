@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_l10n.dart';
 import '../view_models/label_provider.dart';
 import '../view_models/sensor_recorder_provider_facade.dart';
 
@@ -147,6 +148,71 @@ class _RecordingDotWithLabelBorder extends StatelessWidget {
   }
 }
 
+class _RecordingElapsedLabel extends StatefulWidget {
+  const _RecordingElapsedLabel();
+
+  @override
+  State<_RecordingElapsedLabel> createState() => _RecordingElapsedLabelState();
+}
+
+class _RecordingElapsedLabelState extends State<_RecordingElapsedLabel> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  static String _format(Duration duration) {
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    return '${twoDigits(duration.inHours)}:'
+        '${twoDigits(duration.inMinutes.remainder(60))}:'
+        '${twoDigits(duration.inSeconds.remainder(60))}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final start = context.select<SensorRecorderProvider, DateTime?>(
+      (provider) => provider.recordingStart,
+    );
+    final recorder = context.read<SensorRecorderProvider>();
+    final measured = recorder.sessionElapsed ??
+        (start == null ? Duration.zero : DateTime.now().difference(start));
+    final elapsed = measured >= Duration.zero ? measured : Duration.zero;
+    final value = _format(elapsed);
+    return Semantics(
+      label: context.trFormat(
+        'Recording elapsed time {time}',
+        {'time': value},
+      ),
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 88),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            key: const Key('recording-elapsed-time'),
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class AppBarRecordingIndicator extends StatelessWidget {
   const AppBarRecordingIndicator({super.key});
 
@@ -159,10 +225,18 @@ class AppBarRecordingIndicator extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    return const RecordingActivityIndicator(
-      size: 16,
-      showIdleOutline: false,
-      padding: EdgeInsets.only(right: 6),
+    return const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RecordingActivityIndicator(
+          size: 16,
+          showIdleOutline: false,
+          padding: EdgeInsets.zero,
+        ),
+        SizedBox(width: 4),
+        _RecordingElapsedLabel(),
+        SizedBox(width: 8),
+      ],
     );
   }
 }

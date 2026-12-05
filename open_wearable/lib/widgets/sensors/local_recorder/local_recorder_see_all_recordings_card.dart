@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
 
 class LocalRecorderSeeAllRecordingsTile extends StatelessWidget {
@@ -21,8 +22,13 @@ class LocalRecorderSeeAllRecordingsTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: SensorPageSpacing.sectionGap),
       child: ListTile(
         leading: const Icon(Icons.folder_copy_outlined),
-        title: const Text('See all recordings'),
-        subtitle: Text('$recordingCount recording folders'),
+        title: Text(context.tr('See all recordings')),
+        subtitle: Text(
+          context.trFormat(
+            '{count} recording folders',
+            {'count': recordingCount},
+          ),
+        ),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: onTap,
       ),

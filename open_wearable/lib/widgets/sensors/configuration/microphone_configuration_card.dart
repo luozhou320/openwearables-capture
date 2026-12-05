@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/audio_input_availability.dart';
 import 'package:open_wearable/models/audio_input_source.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
@@ -79,6 +80,15 @@ class _MicrophoneConfigurationCardState
             ? colorScheme.primary
             : (isApplied ? sensorOnGreen : colorScheme.outline);
 
+        final isBluetoothOrWearable =
+            selectedSource?.kind == AudioInputSourceKind.bluetooth ||
+                selectedSource?.kind == AudioInputSourceKind.wearable;
+        final sdSubtitle = context.tr(
+          isBluetoothOrWearable
+              ? 'OpenEarable already records to SD. Choose a USB external mic (or Off) to avoid duplicate Bluetooth audio.'
+              : 'Recorded into the phone session alongside OpenEarable SD (select USB tracheal mic, or Off to disable).',
+        );
+
         return Card(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,7 +98,11 @@ class _MicrophoneConfigurationCardState
                 child: Row(
                   children: [
                     PlatformText(
-                      'System Audio',
+                      context.tr(
+                        recorderProvider.usesEarableSdStorage
+                            ? 'External / Phone Audio'
+                            : 'System Audio',
+                      ),
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -96,6 +110,18 @@ class _MicrophoneConfigurationCardState
                   ],
                 ),
               ),
+              if (recorderProvider.usesEarableSdStorage)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                  child: Text(
+                    sdSubtitle,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: isBluetoothOrWearable
+                              ? colorScheme.error
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
                 child: Material(
@@ -128,7 +154,11 @@ class _MicrophoneConfigurationCardState
                           const SizedBox(width: 7),
                           Expanded(
                             child: Text(
-                              'System Microphone',
+                              context.tr(
+                                recorderProvider.usesEarableSdStorage
+                                    ? 'External Microphone'
+                                    : 'System Microphone',
+                              ),
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.ellipsis,
@@ -143,7 +173,9 @@ class _MicrophoneConfigurationCardState
                           ),
                           const SizedBox(width: 6),
                           _SourcePill(
-                            label: selectedSource?.label ?? 'Off',
+                            label: selectedSource != null
+                                ? context.tr(selectedSource.label)
+                                : context.tr('Off'),
                             foreground: isOn
                                 ? accentColor
                                 : colorScheme.onSurfaceVariant,
@@ -194,7 +226,11 @@ class _MicrophoneConfigurationCardState
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Microphone',
+                                  modalContext.tr(
+                                    recorderProvider.usesEarableSdStorage
+                                        ? 'External / Phone Microphone'
+                                        : 'Microphone',
+                                  ),
                                   style: Theme.of(modalContext)
                                       .textTheme
                                       .titleMedium
@@ -204,7 +240,11 @@ class _MicrophoneConfigurationCardState
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Select the audio source recorded with local sessions.',
+                                  modalContext.tr(
+                                    recorderProvider.usesEarableSdStorage
+                                        ? 'Recorded into the phone session alongside OpenEarable SD. Select your USB tracheal mic or Off.'
+                                        : 'Select the audio source recorded with local sessions.',
+                                  ),
                                   style: Theme.of(modalContext)
                                       .textTheme
                                       .bodySmall
@@ -219,7 +259,7 @@ class _MicrophoneConfigurationCardState
                           ),
                           const SizedBox(width: 8),
                           IconButton(
-                            tooltip: 'Close',
+                            tooltip: modalContext.tr('Close'),
                             onPressed: () => Navigator.of(modalContext).pop(),
                             icon: const Icon(Icons.close_rounded, size: 20),
                           ),
@@ -276,22 +316,27 @@ class _MicrophoneConfigurationDetail extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       children: [
         Text(
-          'Audio Source',
+          context.tr('Audio Source'),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
         ),
         const SizedBox(height: 3),
         Text(
-          recorderProvider.isRecording
-              ? 'Audio source changes are locked while recording.'
-              : 'Choose a source, then apply profiles to start monitoring.',
+          context.tr(
+            recorderProvider.isRecordingLocked
+                ? 'Audio source changes are locked while recording.'
+                : 'Choose a source, then apply profiles to start monitoring.',
+          ),
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
+          key: ValueKey(
+            '$selectedKey|${dropdownValues.map((source) => source.id).join(',')}',
+          ),
           initialValue: selectedKey,
           isExpanded: true,
           decoration: InputDecoration(
@@ -321,18 +366,18 @@ class _MicrophoneConfigurationDetail extends StatelessWidget {
             ),
           ),
           items: [
-            const DropdownMenuItem<String>(
+            DropdownMenuItem<String>(
               value: _offSelectionKey,
-              child: Text('Off'),
+              child: Text(context.tr('Off')),
             ),
             ...dropdownValues.map(
               (source) => DropdownMenuItem<String>(
                 value: source.id,
-                child: Text(source.label),
+                child: Text(context.tr(source.label)),
               ),
             ),
           ],
-          onChanged: recorderProvider.isRecording
+          onChanged: recorderProvider.isRecordingLocked
               ? null
               : (key) async {
                   if (key == null || key == _offSelectionKey) {
@@ -350,7 +395,7 @@ class _MicrophoneConfigurationDetail extends StatelessWidget {
           child: TextButton.icon(
             onPressed: recorderProvider.refreshAudioInputSources,
             icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Refresh inputs'),
+            label: Text(context.tr('Refresh inputs')),
           ),
         ),
       ],
