@@ -61,6 +61,11 @@ class SensorRecorderProvider with ChangeNotifier {
   final Map<String, Map<SensorConfiguration, SensorConfigurationValue>>
       _sdSelections = {};
   bool _recordPhoneAudio = false;
+  // Latched per session so the live health row survives a mid-recording
+  // belt disconnect (belt.recording only tracks the diagnostic log).
+  bool _sessionIncludesBelt = false;
+  @visibleForTesting
+  set debugSessionIncludesBelt(bool value) => _sessionIncludesBelt = value;
   bool get usesEarableSdStorage =>
       (_earableSdSession?.isNotEmpty ?? false) ||
       _recorders.keys.any(EarableSdSession.supports);
@@ -252,6 +257,8 @@ class SensorRecorderProvider with ChangeNotifier {
     for (final device in _earableSdSession?.metadata ?? const []) {
       final connected = device['bluetooth_connected'] == true;
       final status = device['status']?.toString() ?? '';
+      final side = device['side']?.toString() ?? '';
+      final baseName = device['device_name']?.toString() ?? 'OpenEarable';
       final state = !connected || status.contains('unknown')
           ? CaptureDeviceReadinessState.error
           : status == 'recording_configuration_confirmed' ||
@@ -261,7 +268,7 @@ class SensorRecorderProvider with ChangeNotifier {
       health.add(
         CaptureDeviceReadiness(
           id: device['device_id']!.toString(),
-          name: device['device_name']?.toString() ?? 'OpenEarable',
+          name: side.isEmpty ? baseName : '$baseName ($side)',
           state: state,
           detail: !connected
               ? 'Bluetooth disconnected; SD state unknown'
@@ -272,10 +279,12 @@ class SensorRecorderProvider with ChangeNotifier {
       );
     }
     final belt = _elastechBleInput;
-    if (belt?.recording == true) {
-      final last = belt!.lastNotification;
-      final stale = last == null ||
-          DateTime.now().microsecondsSinceEpoch - last.hostUnixNs >= 2000000;
+    if (belt != null && (belt.recording || _sessionIncludesBelt)) {
+      final last = belt.lastNotification;
+      // lastNotification.hostUnixNs is nanoseconds; compare in microseconds.
+      final lastUnixUs = last == null ? null : last.hostUnixNs ~/ 1000;
+      final stale = lastUnixUs == null ||
+          DateTime.now().microsecondsSinceEpoch - lastUnixUs >= 2000000;
       health.add(
         CaptureDeviceReadiness(
           id: 'elastech',
@@ -817,6 +826,7 @@ class SensorRecorderProvider with ChangeNotifier {
         await _writeParticipants(_participants.reserveRecording());
       }
       _recordPhoneAudio = !replayDemo && isAudioInputEnabled;
+      _sessionIncludesBelt = !replayDemo && captureElasTechBle;
       _researchCapture = await ResearchCapture.start(
         dirname,
         _notifyListenersIfActive,
@@ -1162,6 +1172,7 @@ class SensorRecorderProvider with ChangeNotifier {
       _restoreSdSelections();
       _earableSdSession = null;
       _recordPhoneAudio = false;
+      _sessionIncludesBelt = false;
       if (_researchServiceActive) {
         _researchServiceActive = false;
         await _researchService.invokeMethod<void>('stop');

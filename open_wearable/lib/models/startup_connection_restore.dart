@@ -45,6 +45,11 @@ class StartupConnectionRestore {
   ElasTechBleDiagnosticController? _belt;
   SharedPreferences? _prefs;
 
+  /// True while [restore] runs. Restoring briefly selects the system default
+  /// before applying the remembered source; without this guard the listener
+  /// snapshot would overwrite the remembered source before it is read.
+  bool _restoring = false;
+
   /// [belt] is passed explicitly because the recorder only exposes its belt
   /// controller on Android, while the belt itself is injected by main.dart on
   /// every platform.
@@ -68,7 +73,7 @@ class StartupConnectionRestore {
   void _persistSnapshot() {
     final recorder = _recorder;
     final prefs = _prefs;
-    if (recorder == null || prefs == null) return;
+    if (recorder == null || prefs == null || _restoring) return;
 
     final polar = recorder.polarSdk;
     final polarId = polar.connected ? polar.deviceId : null;
@@ -100,31 +105,36 @@ class StartupConnectionRestore {
     if (recorder == null || prefs == null) return;
     if (recorder.isRecordingLocked) return;
 
-    final polar = recorder.polarSdk;
-    final polarId = prefs.getString(polarDeviceKey);
-    if (polarId != null &&
-        !polar.connected &&
-        !polar.connecting &&
-        polar.deviceId == null) {
-      unawaited(
-        (_polarConnect?.call(polarId) ?? polar.connect(polarId))
-            .catchError((Object _) {}),
-      );
-    }
+    _restoring = true;
+    try {
+      final polar = recorder.polarSdk;
+      final polarId = prefs.getString(polarDeviceKey);
+      if (polarId != null &&
+          !polar.connected &&
+          !polar.connecting &&
+          polar.deviceId == null) {
+        unawaited(
+          (_polarConnect?.call(polarId) ?? polar.connect(polarId))
+              .catchError((Object _) {}),
+        );
+      }
 
-    final belt = _belt ?? recorder.elastechBleInput;
-    if ((prefs.getBool(beltConnectedKey) ?? false) &&
-        belt != null &&
-        !belt.connected &&
-        !belt.connecting) {
-      unawaited(
-        (_beltConnect?.call() ?? belt.connectSmartH())
-            .catchError((Object _) {}),
-      );
-    }
+      final belt = _belt ?? recorder.elastechBleInput;
+      if ((prefs.getBool(beltConnectedKey) ?? false) &&
+          belt != null &&
+          !belt.connected &&
+          !belt.connecting) {
+        unawaited(
+          (_beltConnect?.call() ?? belt.connectSmartH())
+              .catchError((Object _) {}),
+        );
+      }
 
-    if (prefs.getBool(audioEnabledKey) ?? false) {
-      await _restoreAudioInput(recorder, prefs);
+      if (prefs.getBool(audioEnabledKey) ?? false) {
+        await _restoreAudioInput(recorder, prefs);
+      }
+    } finally {
+      _restoring = false;
     }
   }
 
@@ -133,9 +143,12 @@ class StartupConnectionRestore {
     SharedPreferences prefs,
   ) async {
     try {
+      // Read the memory before enabling audio: enabling selects the system
+      // default first, which listeners may persist.
+      final rememberedId = prefs.getString(audioSourceIdKey);
+      final rememberedLabel = prefs.getString(audioSourceLabelKey);
       await (_audioSetEnabled?.call(true) ??
           recorder.setAudioInputEnabled(true));
-      final rememberedId = prefs.getString(audioSourceIdKey);
       if (rememberedId != null &&
           rememberedId != AudioInputSource.systemDefault.id) {
         // Prefer the live platform entry; otherwise keep the remembered
@@ -150,7 +163,7 @@ class StartupConnectionRestore {
         }
         remembered ??= AudioInputSource(
           id: rememberedId,
-          label: prefs.getString(audioSourceLabelKey) ?? rememberedId,
+          label: rememberedLabel ?? rememberedId,
           kind: AudioInputSourceKind.unknown,
         );
         await (_audioSelectSource?.call(remembered) ??

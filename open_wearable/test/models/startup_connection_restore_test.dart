@@ -100,7 +100,7 @@ void main() {
       'audioEnabled:true',
       'audioSelect',
       'audioApply',
-    ]));
+    ]),);
     // The remembered source is reconstructed so the wall can flag it missing.
     expect(selected?.id, djiSource.id);
     expect(selected?.label, djiSource.label);
@@ -185,18 +185,50 @@ void main() {
     await flush();
 
     expect(prefs.getString(StartupConnectionRestore.polarDeviceKey),
-        'TEST-H10');
+        'TEST-H10',);
     expect(prefs.getBool(StartupConnectionRestore.beltConnectedKey), isTrue);
     expect(prefs.getBool(StartupConnectionRestore.audioEnabledKey), isTrue);
     expect(prefs.getString(StartupConnectionRestore.audioSourceIdKey),
-        djiSource.id);
+        djiSource.id,);
     expect(prefs.getString(StartupConnectionRestore.audioSourceLabelKey),
-        djiSource.label);
+        djiSource.label,);
 
     // Turning audio off is remembered as off.
     await recorder.selectAudioInputSource(null);
     await flush();
     expect(prefs.getBool(StartupConnectionRestore.audioEnabledKey), isFalse);
+    restore.dispose();
+  });
+
+  test('restoring audio does not clobber the remembered source first',
+      () async {
+    // Regression: enabling audio selects the system default and notifies
+    // listeners; the snapshot listener must not persist that transient
+    // default over the remembered USB source before it is read.
+    SharedPreferences.setMockInitialValues({
+      StartupConnectionRestore.audioEnabledKey: true,
+      StartupConnectionRestore.audioSourceIdKey: djiSource.id,
+      StartupConnectionRestore.audioSourceLabelKey: djiSource.label,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final belt = ElasTechBleDiagnosticController();
+    final recorder = SensorRecorderProvider(
+      elastechBleInput: belt,
+      audioInputPlatform: _FakeAudioInputPlatform(), // USB not enumerated yet
+    );
+    addTearDown(recorder.dispose);
+
+    final restore = StartupConnectionRestore(preferences: prefs);
+    await restore.attach(recorder, belt: belt);
+    await flush();
+
+    expect(recorder.selectedAudioInputSource?.id, djiSource.id);
+    expect(
+      prefs.getString(StartupConnectionRestore.audioSourceIdKey),
+      djiSource.id,
+    );
+    // The wall can flag the remembered source as missing until it shows up.
+    expect(recorder.isAudioInputSourceAvailable, isFalse);
     restore.dispose();
   });
 
