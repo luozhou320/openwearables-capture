@@ -33,6 +33,24 @@
 
 **尚未验收（与上一轮相同，继续有效）：** 真实 OpenEarable 双耳、ElasTech、Polar H10、DJI Mic 2 的全绿启动、正式启停、断流警告、长采及锁屏稳定性；未经用户确认不得开始真实受试者正式录制；`hardware_shared_clock=false`、`cross_device_accuracy_us=null` 结论不变，本次 UI 改版不提供硬件级同步证明。
 
+### 2026-12-05 深夜②：首次真实四设备短录制 + 三个真机 bug 修复
+
+应用户要求（四台设备在场、无受试者的台架测试）做了两段真实短录制，途中发现并修复三个只有真机才能暴露的问题。
+
+**第一段录制（19:26:41，114.9 秒）**：就绪墙四格全绿、演示回放自动保持关闭 → 倒计时预检 5 项全 Ready 自动开录 → 采集中控制台心率实时、二次确认停止。落盘核对：`state=completed`、`data_source=physical_devices`、`write_failed=false`；ElasTech 20.0 Hz（n=2297）、Polar ACC 203.2 Hz（n=23076）、ECG 130.6 Hz（n=14819）、HR 1.0 Hz（n=114），全部 0 个 >2 秒接收断档；音频 WAV 48 kHz/立体声/16 bit、111.84 秒，与音频观测跨度（0.34→112.14 s）吻合。双耳 SD 会话左右均 `stopped_configuration_confirmed`（`file_write_verified=false`，SD 内容仍需 `tools/collect_sd_recordings.py` 回收核对）。
+
+**真机发现并修复：**
+
+1. **录制页 Device status 缺 ElasTech 行**：`liveDeviceHealth` 的门条件是 `belt.recording`——那只代表独立诊断日志（`startLog`），正式录制走 notificationStream 不置位，行被整行跳过。改为会话级锁存 `_sessionIncludesBelt`（startRecording 置位、停止清除），且腰带中途断连时行保留并显示 error。**顺带修了一个潜伏单位 bug**：断流 stale 判定用微秒减 `hostUnixNs`（纳秒），差值永为负，"2 秒无呼吸数据"警告实际永远不会触发；已改为统一到微秒再比较。
+2. **双耳状态行重名**：两只耳机广播名都是 `OpenEarable-0AD3`，行名无法区分。元数据本有 `side` 字段，行名改为 `OpenEarable-0AD3 (left)/(right)`。
+3. **音频源记忆自毁（重启丢 USB 源）**：恢复流程 `setEnabled(true)` 会先把选中置为 System Default 并同步通知 → 被动快照监听器立刻把记忆里的 USB 源覆盖成 default → 恢复随后读到 default 直接跳过。真机复现：重装后 DJI 在场却回落 System Default、prefs 里 USB 记忆已被改写。修复：恢复期间 `_restoring` 标志抑制快照写入 + 先读记忆再开开关（双保险）。E2E 验证：UI 选 USB-Audio → Apply → force-stop → 重开后音频磁贴自动恢复 `On / USB-Audio - Wireless …`。
+
+**测试与构建**：新增 `test/models/live_device_health_test.dart` 3 项（会话含腰带才显示行 / stale 黄警 / 断连保留 error 行）+ 恢复回归 1 项（真实 recorder 接线复现"通知→快照"自毁路径；注意 acceptEvent 的 `connection_segment` 缺失会被当 stale 事件丢弃，测试事件必须带）。**全量 298 项通过，analyze 0 error/warning。** APK SHA-256 `002e335bea7aed308cefb0a9a12d0495ef82613ebcb0c512f29ee8b62f84ecd4`，已经无线 adb 装到手机（并存包）。
+
+**第二段录制（19:49:59，58.2 秒）验证修复**：Device status 首次 5 行齐全（双耳带左右标注、ElasTech `Respiration data receiving`、Polar、USB-Audio），全部 Normal；停止后文件完整，各流零断档，WAV 10.6 MB ≈ 55 秒。
+
+**仍未验收**：长采（>30 分钟）、锁屏稳定性、采集中拔 DJI 的黄警与断流警告真机表现、SD 卡内容回收核对；跨设备同步精度结论不变（`hardware_shared_clock=false`、`cross_device_accuracy_us=null`）。
+
 ### 2026-12-05 全屏设备预检与采集中控台（模拟验收完成，真实联合验收待做）
 
 - **启动已拆成“预备”和“正式提交”。** 打开开始录制页后立即并行准备所需输入，3-2-1 倒计时同时运行；只有倒计时结束、预备完成且清单全部就绪才提交。`就绪后立即开始` 只跳过倒计时，不能跳过设备全绿条件。
