@@ -32,6 +32,7 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
   static const int _startCountdownTotalSeconds = 3;
 
   bool _replayDemo = false;
+  bool _hadRealInputs = false;
   bool _isStartingRecording = false;
   bool _isCountdownOpen = false;
 
@@ -49,13 +50,34 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
     final audioEnabled = recorder.isAudioInputEnabled;
     final earableCount = wearables.wearables.length;
 
+    // The moment a real input appears, demo replay switches itself off so a
+    // real session can never silently record synthetic data. The user can
+    // still re-enable the demo afterwards as an explicit choice.
+    final realInputs =
+        earableCount > 0 || beltConnected || polar.connected || audioEnabled;
+    if (realInputs &&
+        !_hadRealInputs &&
+        !recorder.isRecordingLocked &&
+        !_isBusy) {
+      if (_replayDemo) {
+        _replayDemo = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                context.tr('Demo replay turned off: real devices connected'),
+              ),
+            ),
+          );
+        });
+      }
+    }
+    _hadRealInputs = realInputs;
+
     final participant = recorder.participants.selectedProfile;
     final visit = recorder.participants.activeVisit;
-    final hasInputs = earableCount > 0 ||
-        beltConnected ||
-        polar.connected ||
-        audioEnabled ||
-        _replayDemo;
+    final hasInputs = realInputs || _replayDemo;
     final canStart = hasInputs &&
         !recorder.isRecordingLocked &&
         !_isBusy &&

@@ -40,6 +40,7 @@ class AppL10n {
     'Configure sensors, inspect waveforms, advanced recorder':
         '配置传感器、查看波形、使用高级录制页',
     'Manage devices': '管理设备',
+    'Demo replay turned off: real devices connected': '已连接真实设备，演示回放已自动关闭',
     'How the OpenWearables App Works': '使用流程',
     'Typical workflow: connect devices, configure sensors, validate signal quality, then record.':
         '常规流程：连接设备、配置传感器、检查信号质量，然后开始录制。',

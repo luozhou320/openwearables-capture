@@ -137,6 +137,37 @@ void main() {
     expect(find.text('暂无录制文件'), findsNothing);
   });
 
+  testWidgets('a real device appearing turns demo replay back off',
+      (tester) async {
+    final recorder = await pumpShell(tester);
+
+    // Demo replay on with no hardware around.
+    await tester.tap(find.text('演示回放'));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+
+    // A real Polar H10 connects: demo must switch itself off, with a note.
+    recorder.polarSdk.acceptEvent({
+      'event': 'connected',
+      'device': 'TEST-H10',
+      'connection_segment': 1,
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.text('已连接真实设备，演示回放已自动关闭'), findsOneWidget);
+    // The real input still keeps the wall ready to start.
+    expect(find.text('所有输入已就绪'), findsOneWidget);
+
+    // Flush the snackbar timer.
+    await tester.pump(const Duration(seconds: 5));
+
+    // Re-enabling the demo afterwards is an explicit user choice and sticks.
+    await tester.tap(find.text('演示回放'));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+  });
+
   testWidgets('capture home gates the start action until inputs are ready',
       (tester) async {
     final recorder = await pumpShell(tester);
