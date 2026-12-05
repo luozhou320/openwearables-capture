@@ -82,6 +82,17 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-05 深夜⑤（修改 1）：OpenEarable／Polar H10／ElasTech 三类蓝牙设备统一连接操作
+
+用户要求三类蓝牙设备"点进去之后的连接操作逻辑相同"：ElasTech 和 Polar 是一键 Connect（自动扫+连），OpenEarable 当时还是 Scan+手动从列表挑，不统一。整改后三台设备各自的连接页都用同一套动作词汇，不做聚合页：
+
+- **共享骨架与三态词汇**：新 `lib/widgets/devices/device_connection_card.dart`——`ConnectionStatus` 三态（notConnected 灰／connecting 黄／connected 绿）、`ConnectionStatusPill` 状态药丸、`ConnectionActions` 统一动作（未连接 `Connect {device}`／进行中 `Connecting…`+`Cancel`／已连接 `Disconnect {device}`）、`DeviceConnectionCard` 骨架（icon+标题+药丸+可选计数徽章+children+可选 details 行）、`DeviceConnectionError` 行内错误。
+- **ElasTech／Polar 卡片自包含**：新 `lib/widgets/devices/connection_cards.dart`——`ElasTechConnectionCard`、`PolarConnectionCard`，状态推导共享 label 函数（ElasTech：Connected 需 notificationReady，否则 connecting；Polar：connected→绿，scanning/connecting/reconnecting→黄）。动作接 `ble.connectSmartH`/`ble.disconnect`、`polar.scan(autoConnect: true)`/`polar.disconnect`，Polar 卡保留电量／设时／legacy 警告。
+- **OpenEarable 一键 Connect**：`connect_devices_page.dart` 顶部新增统一卡片（计数徽章 `n/2`），点 Connect 自动 `_startScanningIfAllowed`→`_tryAutoConnect` 在扫描会话快照里挑第一个匹配 name filter、未连接、非手机本机的设备连接；第一只连上后 snapshot listener 链式再挑第二只，最多 2 只；`Cancel` 只停扫描不断已连；auto 模式连接失败写卡片内错误行而不是弹对话框。原 Available 手动列表保留为兜底（filter、Scan Again、this device 行不动）。
+- **两条用户纠偏已落实**：①不做三设备聚合 hub 页——磁贴和连接弹层各自跳各自页（OpenEarable→`/connect-devices`、ElasTech→`/device-detail/elastech`、Polar→`/device-detail/polar-h10`），Connect Devices 页只留 OpenEarable 统一卡；②ElasTech／Polar 卡底部的 `details` 自引用行整行删除（卡片本来就在自己页上，点进去是重复页）；OpenEarable 卡的 `Sensor settings` details 保留（指向不同页）。
+- **测试**：300 项全绿、analyze 0 error/warning。新 `test/widgets/devices/connect_devices_page_test.dart` 4 项（一键 Connect 动作存在且只有 OpenEarable 卡、auto connect 挑到种子快照设备并干净收尾、双耳已连显示 2/2+Disconnect 且两只各 disconnect 一次、Cancel 干净收尾）；`capture_device_pages_test` 断言按新药丸更新（ElasTech `Connecting…` ×2、Polar 按钮 `Connecting…`+药丸/状态行 `Scanning…` ×2）。
+- **真机验证（无线 adb，截图确认）**：Polar 页统一卡——绿 Connected 药丸、`Connected · 20630135`、helper、Battery 90%、Device clock set、Disconnect Polar H10，底部无 details 行；ElasTech 页——灰 Not connected 药丸、状态行、helper、错误行 `ElasTech belt was not found within 15 seconds`、Connect ElasTech，同样无 details 行；此前 Connect Devices 页已验 Scanning…黄药丸+Connecting…+Cancel 进行中态、Cancel 干净收尾、双耳 2/2+Disconnect。APK SHA-256 `138d72643b0149f658b25007fa4d37b4973498325c83a091e11cd553fc393655`，已装并存包 `edu.kit.teco.openWearable.research.redesign`。
+
 ### 2026-12-05 全屏设备预检与采集中控台（模拟验收完成，真实联合验收待做）
 
 - **启动已拆成“预备”和“正式提交”。** 打开开始录制页后立即并行准备所需输入，3-2-1 倒计时同时运行；只有倒计时结束、预备完成且清单全部就绪才提交。`就绪后立即开始` 只跳过倒计时，不能跳过设备全绿条件。

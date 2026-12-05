@@ -166,13 +166,16 @@ void main() {
 
     await tester.pumpWidget(page(const ElasTechDevicePage()));
     await tester.pump();
-    expect(find.text('Connecting…'), findsOneWidget);
+    // Connecting shows in both the status pill and the disabled action.
+    expect(find.text('Connecting…'), findsNWidgets(2));
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.text('Connect ElasTech'), findsNothing);
 
     await tester.pumpWidget(page(const PolarH10DevicePage()));
     await tester.pump();
     expect(find.text('Connecting…'), findsOneWidget);
+    // The pill and the status line both report the scan state.
+    expect(find.text('Scanning…'), findsNWidgets(2));
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.text('Connect Polar H10'), findsNothing);
     expect(find.text('Disconnect Polar H10'), findsNothing);

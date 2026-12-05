@@ -6,15 +6,19 @@ import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart' hide logger;
 import 'package:open_wearable/l10n/app_l10n.dart';
+import 'package:open_wearable/models/auto_connect_preferences.dart';
 import 'package:open_wearable/models/permissions_helper.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:universal_ble/universal_ble.dart';
 import 'package:open_wearable/models/connect_devices_scan_session.dart';
 import 'package:open_wearable/models/device_name_formatter.dart';
 import 'package:open_wearable/models/this_device_wearable.dart';
 import 'package:open_wearable/models/wearable_display_group.dart';
-import 'package:open_wearable/view_models/sensor_recorder_provider.dart';
+import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
+import 'package:open_wearable/widgets/app_toast.dart';
+import 'package:open_wearable/widgets/devices/device_connection_card.dart';
 import 'package:open_wearable/widgets/devices/devices_page.dart';
 import 'package:open_wearable/widgets/devices/openearable_sensor_settings_page.dart';
 import 'package:open_wearable/widgets/recording_activity_indicator.dart';
@@ -23,10 +27,11 @@ import 'package:provider/provider.dart';
 import '../../models/logger.dart';
 import '../../models/wearable_connector.dart';
 
-/// Page for connecting to devices
-///
-/// All BLE devices are listed and tapping on it will connect to the device.
-/// Connected Wearables are added to the [WearablesProvider].
+/// OpenEarable connection page. The unified connection card on top offers the
+/// same one-tap Connect action that ElasTech and Polar H10 have on their own
+/// pages (auto scan + connect, Cancel while in flight, Disconnect when
+/// connected). The manual scan list below stays as the fallback for picking a
+/// specific earbud when several are nearby.
 class ConnectDevicesPage extends StatefulWidget {
   const ConnectDevicesPage({super.key});
 
@@ -35,11 +40,15 @@ class ConnectDevicesPage extends StatefulWidget {
 }
 
 class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
+  static const int _targetEarableCount = 2;
+
   bool _hasBlePermissions = false;
   bool _hasMicPermission = true;
   bool _showOnlyOpenEarableDevices = false;
   String _deviceNameFilterText = 'OpenEarable';
   final Map<String, bool> _connectingDevices = {};
+  bool _autoConnecting = false;
+  String? _autoConnectError;
 
   late ConnectDevicesScanSnapshot _scanSnapshot;
   late final VoidCallback _scanSnapshotListener;
@@ -56,6 +65,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
       setState(() {
         _scanSnapshot = ConnectDevicesScanSession.snapshot;
       });
+      _tryAutoConnect();
     };
 
     ConnectDevicesScanSession.notifier.addListener(_scanSnapshotListener);
@@ -123,6 +133,100 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
     await ConnectDevicesScanSession.startScanning(clearPrevious: clearPrevious);
   }
 
+  // ---------------------------------------------------------------------------
+  // OpenEarable automatic connect: one tap scans and connects up to two
+  // earbuds, matching the single Connect action of ElasTech and Polar H10.
+  // ---------------------------------------------------------------------------
+
+  Future<void> _connectOpenEarableAutomatically() async {
+    if (_autoConnecting || _connectingDevices.values.any((v) => v)) {
+      return;
+    }
+    setState(() {
+      _autoConnecting = true;
+      _autoConnectError = null;
+    });
+    await _startScanningIfAllowed(clearPrevious: true);
+    if (mounted) {
+      _tryAutoConnect();
+    }
+  }
+
+  void _tryAutoConnect() {
+    if (!_autoConnecting || !mounted) {
+      return;
+    }
+    final wearables = context.read<WearablesProvider>().wearables;
+    if (wearables.length >= _targetEarableCount) {
+      _finishAutoConnect();
+      return;
+    }
+    final connectedIds = wearables.map((wearable) => wearable.deviceId).toSet();
+    for (final device in _scanSnapshot.discoveredDevices) {
+      if (!device.name.contains(_deviceNameFilterText)) {
+        continue;
+      }
+      if (connectedIds.contains(device.id) ||
+          device.id == _thisDeviceEntry?.id ||
+          _connectingDevices[device.id] == true) {
+        continue;
+      }
+      unawaited(
+        _connectToDevice(device, context).then((_) {
+          if (mounted) {
+            _tryAutoConnect();
+          }
+        }),
+      );
+      return;
+    }
+    // No candidate available right now: end the run when the scan stopped.
+    if (!_scanSnapshot.isScanning) {
+      _finishAutoConnect();
+    }
+  }
+
+  void _finishAutoConnect() {
+    if (!_autoConnecting) {
+      return;
+    }
+    setState(() => _autoConnecting = false);
+    unawaited(ConnectDevicesScanSession.stopScanning());
+  }
+
+  /// Cancels the automatic run without disconnecting already-connected
+  /// earbuds (Cancel semantics, unlike Disconnect).
+  void _cancelAutoConnect() {
+    setState(() => _autoConnecting = false);
+    unawaited(ConnectDevicesScanSession.stopScanning());
+  }
+
+  Future<void> _disconnectAllWearables() async {
+    final wearablesProvider = context.read<WearablesProvider>();
+    final prefs = await SharedPreferences.getInstance();
+    for (final wearable in List.of(wearablesProvider.wearables)) {
+      try {
+        await wearablesProvider.turnOffSensorsForDevice(wearable);
+        try {
+          await AutoConnectPreferences.forgetDeviceName(prefs, wearable.name);
+        } catch (_) {
+          // Disconnect continues even if preference cleanup fails.
+        }
+        await wearable.disconnect();
+      } catch (error, stackTrace) {
+        logger.w('Failed to disconnect ${wearable.name}: $error\n$stackTrace');
+        if (mounted) {
+          AppToast.show(
+            context,
+            message: context.tr('Could not disconnect device.'),
+            type: AppToastType.error,
+            icon: Icons.link_off_rounded,
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final wearablesProvider = context.watch<WearablesProvider>();
@@ -160,7 +264,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
 
     return PlatformScaffold(
       appBar: PlatformAppBar(
-        title: const Text('Connect Devices'),
+        title: Text(context.tr('Connect Devices')),
         trailingActions: [
           const AppBarRecordingIndicator(),
           PlatformIconButton(
@@ -194,7 +298,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
           children: [
             if (!_hasBlePermissions)
               Card(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsets.only(bottom: 12),
                 child: ListTile(
                   leading: Icon(
                     Icons.bluetooth,
@@ -214,7 +318,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
                 (defaultTargetPlatform == TargetPlatform.android ||
                     defaultTargetPlatform == TargetPlatform.windows))
               Card(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsets.only(bottom: 12),
                 child: ListTile(
                   leading: Icon(
                     Icons.mic,
@@ -230,55 +334,11 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
                   ),
                 ),
               ),
-            _buildScanStatusCard(
+            _buildOpenEarableCard(
               context,
-              connectedCount: connectedWearables.length,
-              discoveredCount: availableDevices.length,
+              wearablesProvider: wearablesProvider,
+              connectedGroups: connectedGroups,
             ),
-            const SizedBox(height: 12),
-            _buildSectionHeader(
-              context,
-              title: 'Connected',
-              count: connectedWearables.length,
-            ),
-            if (connectedWearables.isEmpty)
-              _buildEmptyCard(
-                context,
-                title: 'No devices connected',
-                subtitle: 'Tap a discovered device below to connect.',
-              )
-            else
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < connectedGroups.length; i++) ...[
-                    DeviceRow(
-                      group: connectedGroups[i],
-                      cardMargin: EdgeInsets.zero,
-                    ),
-                    if (i < connectedGroups.length - 1)
-                      const SizedBox(height: 8),
-                  ],
-                ],
-              ),
-            if (connectedWearables.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  leading: const Icon(Icons.tune_rounded),
-                  title: Text(context.tr('Sensor settings')),
-                  subtitle: Text(
-                    context.tr(
-                      'One Apply pushes the same profile to both earbuds.',
-                    ),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(openEarableSensorSettingsPath),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
             _buildSectionHeader(
               context,
               title: 'Available',
@@ -333,7 +393,11 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
                   else
                     const Icon(Icons.bluetooth_searching),
                   const SizedBox(width: 8),
-                  Text(_scanSnapshot.isScanning ? 'Scanning...' : 'Scan Again'),
+                  Text(
+                    context.tr(
+                      _scanSnapshot.isScanning ? 'Scanning…' : 'Scan Again',
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -343,57 +407,97 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
     );
   }
 
-  Widget _buildScanStatusCard(
+  Widget _buildOpenEarableCard(
     BuildContext context, {
-    required int connectedCount,
-    required int discoveredCount,
+    required WearablesProvider wearablesProvider,
+    required List<WearableDisplayGroup> connectedGroups,
   }) {
-    final statusText = _scanSnapshot.isScanning
-        ? 'Scanning for nearby devices'
-        : 'Ready to scan';
-    final helperText = _scanSnapshot.lastScanStartedAt == null
-        ? 'Use Scan to discover nearby wearables.'
-        : 'Last scan: ${_formatScanTime(_scanSnapshot.lastScanStartedAt!)}';
+    final wearables = wearablesProvider.wearables;
+    final count = wearables.length;
+    final locked = context.select<SensorRecorderProvider, bool>(
+      (recorder) => recorder.isRecordingLocked,
+    );
+    final anyManualConnecting =
+        _connectingDevices.values.any((connecting) => connecting);
+    final inFlight = _autoConnecting || anyManualConnecting;
+    final status = count >= _targetEarableCount
+        ? ConnectionStatus.connected
+        : (count > 0 || inFlight)
+            ? ConnectionStatus.connecting
+            : ConnectionStatus.notConnected;
+    final statusLabel = switch (status) {
+      ConnectionStatus.connected => null,
+      ConnectionStatus.connecting => count > 0
+          ? '$count/$_targetEarableCount · ${context.tr('Connecting…')}'
+          : (_autoConnecting ? context.tr('Scanning…') : null),
+      ConnectionStatus.notConnected => null,
+    };
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  _scanSnapshot.isScanning
-                      ? Icons.radar
-                      : Icons.bluetooth_searching,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    statusText,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+    return DeviceConnectionCard(
+      icon: Icons.headphones_outlined,
+      title: 'OpenEarable',
+      status: status,
+      statusLabel: statusLabel,
+      countBadge: '$count/$_targetEarableCount',
+      detailsLabel: count > 0 ? 'Sensor settings' : null,
+      onDetailsTap: count > 0
+          ? () => context.push(openEarableSensorSettingsPath)
+          : null,
+      children: [
+        Text(
+          [
+            if (count == 0)
+              context.tr('Not connected')
+            else if (count < _targetEarableCount)
+              context.trFormat(
+                'Connected {count}/2',
+                {'count': '$count'},
+              )
+            else
+              context.tr('Connected'),
+            ...connectedGroups.map((group) => group.displayName),
+          ].join(' · '),
+        ),
+        Text(
+          context.tr(
+            'Tap Connect to find and connect both earbuds automatically. You can also pick devices manually below.',
+          ),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+        if (connectedGroups.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < connectedGroups.length; i++) ...[
+                DeviceRow(
+                  group: connectedGroups[i],
+                  cardMargin: EdgeInsets.zero,
+                  onPairCombineChanged: (pairKey, combined) =>
+                      wearablesProvider.setStereoPairKeyCombined(
+                    pairKey: pairKey,
+                    combined: combined,
                   ),
                 ),
+                if (i < connectedGroups.length - 1)
+                  const SizedBox(height: 8),
               ],
-            ),
-            const SizedBox(height: 4),
-            Text(helperText, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _StatusPill(label: '$connectedCount connected'),
-                _StatusPill(label: '$discoveredCount available'),
-              ],
-            ),
-          ],
+            ],
+          ),
+        if (_autoConnectError case final error?)
+          DeviceConnectionError(message: error),
+        ConnectionActions(
+          deviceName: 'OpenEarable',
+          connected: count > 0,
+          connecting: _autoConnecting,
+          disabled: locked,
+          onConnect: _connectOpenEarableAutomatically,
+          onDisconnect: _disconnectAllWearables,
+          onCancel: _cancelAutoConnect,
         ),
-      ),
+        if (inFlight) const LinearProgressIndicator(),
+      ],
     );
   }
 
@@ -408,7 +512,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
       child: Row(
         children: [
           Text(
-            title,
+            context.tr(title),
             style: Theme.of(
               context,
             ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
@@ -441,8 +545,8 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: const Icon(Icons.info_outline),
-        title: Text(title),
-        subtitle: Text(subtitle),
+        title: Text(context.tr(title)),
+        subtitle: Text(context.tr(subtitle)),
       ),
     );
   }
@@ -558,7 +662,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
               )
             : PlatformTextButton(
                 onPressed: onConnect,
-                child: const Text('Connect'),
+                child: Text(context.tr('Connect')),
               ),
       ),
     );
@@ -576,14 +680,6 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
     return displayName;
   }
 
-  String _formatScanTime(DateTime startedAt) {
-    final elapsed = DateTime.now().difference(startedAt);
-    if (elapsed.inSeconds < 10) return 'just now';
-    if (elapsed.inMinutes < 1) return '${elapsed.inSeconds}s ago';
-    if (elapsed.inHours < 1) return '${elapsed.inMinutes}m ago';
-    return '${elapsed.inHours}h ago';
-  }
-
   String _emptyAvailableDevicesMessage() {
     if (_showOnlyOpenEarableDevices) {
       return 'No devices match "$_deviceNameFilterText".';
@@ -595,7 +691,13 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
 
   Future<void> _addThisDeviceToDiscovered() async {
     if (_thisDeviceEntry != null) return;
-    final profile = await DeviceProfile.fetch();
+    DeviceProfile profile;
+    try {
+      profile = await DeviceProfile.fetch();
+    } catch (_) {
+      // Platforms without a device-info channel simply skip the entry.
+      return;
+    }
     if (!mounted) return;
 
     final thisDevice = DiscoveredDevice(
@@ -649,7 +751,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
 
     try {
       logger.i('Manual connection requested: ${device.name} (${device.id})');
-      if (_scanSnapshot.isScanning) {
+      if (_scanSnapshot.isScanning && !_autoConnecting) {
         await ConnectDevicesScanSession.stopScanning();
       }
       logger.i('Starting wearable initialization: ${device.id}');
@@ -683,19 +785,26 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
         'Failed to connect to device: ${device.name}, error: $message\n$stackTrace',
       );
       if (context.mounted) {
-        showPlatformDialog(
-          context: context,
-          builder: (dialogContext) => PlatformAlertDialog(
-            title: const Text('Connection Error'),
-            content: Text(message),
-            actions: [
-              PlatformDialogAction(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        if (_autoConnecting) {
+          setState(() {
+            _autoConnectError = message;
+            _autoConnecting = false;
+          });
+        } else {
+          showPlatformDialog(
+            context: context,
+            builder: (dialogContext) => PlatformAlertDialog(
+              title: const Text('Connection Error'),
+              content: Text(message),
+              actions: [
+                PlatformDialogAction(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        }
       }
     } finally {
       if (mounted) {

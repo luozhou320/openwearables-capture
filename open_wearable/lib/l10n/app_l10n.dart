@@ -69,6 +69,18 @@ class AppL10n {
     // Device connection.
     'Connect left and right earbuds': '连接左右耳机',
     'Bluetooth': '蓝牙',
+    'Connect Devices': '连接设备',
+    'Connect': '连接',
+    'Connected {count}/2': '已连接 {count}/2',
+    'Tap Connect to find and connect both earbuds automatically. You can also pick devices manually below.':
+        '点“连接”后自动查找并连接两只耳机，也可以在下方手动选择设备。',
+    'Available': '可连接设备',
+    'Scan Again': '重新扫描',
+    'No devices found': '未找到设备',
+    'Scanning for devices...': '正在扫描设备…',
+    'Make sure your wearable is turned on and nearby.': '请确认设备已开机并在附近。',
+    'Press scan again or pull to refresh.': '请重新扫描或下拉刷新。',
+    'Could not disconnect device.': '无法断开设备。',
     'Not connected': '未连接',
     'Connected': '已连接',
     'Connecting…': '连接中…',
