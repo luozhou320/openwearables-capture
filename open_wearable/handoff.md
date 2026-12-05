@@ -4,6 +4,22 @@
 
 ## 0. 最新接手摘要（先读）
 
+### 2026-12-05 深色仪器风改版（A+C 融合，并存构建，模拟验收完成）
+
+- **用户要求颠覆性改版且不覆盖当前版本。** 双重保障：改版前基线已提交为 `4c95d32`（`feat/session-clock-elastech-monitor` 分支，手机上的稳定版 `edu.kit.teco.openWearable.research` 未被触碰）；改版在 `redesign/dark-instrument` 分支（提交 `310daef`），用 `OPENWEARABLES_REDESIGN_SIDE_BY_SIDE=1` 环境变量构建出**并存包** `edu.kit.teco.openWearable.research.redesign`（桌面名「OW 采集新版」），两版可同时安装互不影响。不带该环境变量构建则与稳定版同包名（会覆盖），务必注意。
+- **设计来源**：先在真机上逐屏研究了 DJI Mimo（截图存 `asthma/OpenWearables-Capture/design-research/mimo/`），提炼出悬浮胶囊底栏＋独立常驻连接入口＋取景器式深色工作页＋管理操作弹层化；出了 3 套方案，用户选定 A（深色仪器风）+C（向导式首页）融合。
+- **新外壳 `lib/widgets/capture_shell/`**：
+  - `capture_shell_page.dart`：Scaffold + IndexedStack 3 个分区（采集/数据/设置），底部悬浮胶囊导航 + 右侧独立圆形连接按钮（任一输入可用时显示绿点）。连接按钮唤起「Manage devices」底部弹层：OpenEarable→`/connect-devices`、ElasTech/Polar→各自设备页、分隔线后「Sensor configuration & live data」→新路由 `/sensors`（旧 SensorPage，配置/实时数据/高级录制全部保留可达）。
+  - `capture_home_page.dart`：就绪墙。受试者条（点击弹受试者/访视对话框）+ 2×2 设备磁贴（OpenEarable 连接数、Polar 实时 bpm、ElasTech 接收状态、音频开关，各带状态点，点击进对应页）+ Demo replay 开关 + 108dp 大圆开始按钮（就绪绿/录制红/未就绪灰）+ 提示文案。`canStart` 门控与后端一致；开始仍走 `showRecordingSessionScreen` 预备→提交两段流（逻辑复用自 LocalRecorderView，未改录制语义）。
+  - `recordings_page.dart`：数据页，复用 LocalRecorder 文件夹卡片/分享/删除/打开。**切到数据 Tab 会自动刷新**（外壳持有 `ValueNotifier<int>` 信号，选中即自增，页面监听后重新拉取）——这是实机验收时抓到并修掉的真 bug：原先列表只在 initState 拉一次，录完切过去看不到新录制。
+- **主题**：`AppTheme.instrumentTheme()`（`instrumentBackground #0B0E11` 等 tokens，绿色=就绪/红色=录制/蓝色=选中），`main.dart` 强制 dark。采集中控台（recording_session_screen）仅换底色与状态色常量，结构未动。
+- **测试**：新增 `test/widgets/capture_shell_test.dart` 4 项（胶囊 Tab 切换、连接弹层条目、开始按钮门控＋演示开start进会话屏＋取消不提交、数据页切 Tab 自动刷新）；`test/widget_test.dart` 重写适配新外壳（旧 4-Tab 断言废弃，legacy index 3 → 设置区）。**全量 288 项通过，analyze 无 error/warning。** 两个测试基建要点：IndexedStack 非活跃子树对 finder 不可见（`debugVisitOnstageChildren`），断言数据页内容必须先切到该 Tab；`local_recorder_storage_io.dart` 的根目录 exists/create 已改为同步调用（与既有 listSync 一致），否则 fake-async 下刷新链路永远不完成。
+- **实机验收（S24 Ultra，英文界面，仅演示回放）**：首启权限引导→就绪墙（无输入时开始按钮置灰、提示正确）→开 Demo replay 按钮变绿「All inputs ready」→3 秒倒计时预检屏（DEMO · SYNTHETIC 标记、Demo replay ✓ Ready）→采集中控台（合成 72 bpm、Target HR 分段、红色停止）→二次确认停止→回到就绪墙→**数据页无下拉即出现新录制**（自动刷新修复验证）。语言切换双向验证：Settings→Language 切简体中文全页即时生效（就绪墙/设置页文案完整），再切回 English。两次 demo 目录均核对 `data_source: synthetic_demo` 后删除，手机存储已清干净。
+- 最终 APK：`build/app/outputs/flutter-apk/app-debug.apk`，200,905,706 字节，SHA-256 `08b95c3cc2f62a766aa5102618100db494ecba27f4ff9c3dfb58d0a9d30136cd`，以并存包安装（versionCode 785054）。稳定版 lastUpdateTime 保持 2026-12-05 17:07:22 未动。
+- **用户新指令（2026-12-05）**：先把英文版做稳定、确认无 bug、功能正常，再完善中英文切换（切换功能本身已存在并验证）。中文版全页面走查留待英文版稳定后进行。
+
+**尚未验收（与上一轮相同，继续有效）：** 真实 OpenEarable 双耳、ElasTech、Polar H10、DJI Mic 2 的全绿启动、正式启停、断流警告、长采及锁屏稳定性；未经用户确认不得开始真实受试者正式录制；`hardware_shared_clock=false`、`cross_device_accuracy_us=null` 结论不变，本次 UI 改版不提供硬件级同步证明。
+
 ### 2026-12-05 全屏设备预检与采集中控台（模拟验收完成，真实联合验收待做）
 
 - **启动已拆成“预备”和“正式提交”。** 打开开始录制页后立即并行准备所需输入，3-2-1 倒计时同时运行；只有倒计时结束、预备完成且清单全部就绪才提交。`就绪后立即开始` 只跳过倒计时，不能跳过设备全绿条件。
