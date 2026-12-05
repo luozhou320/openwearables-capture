@@ -24,6 +24,13 @@
 - **演示回放自动关闭**（`capture_home_page.dart`）：任一真实输入（双耳/腰带/Polar/音频）从无到有的边沿，自动把 Demo replay 弹回关闭并 SnackBar 提示（中英文案），防止连着真设备误录合成数据。仅在非录制/非预备时生效；用户之后手动重开视为明确选择，不再强关。真机验证：四设备在场重启 App，演示默认关、就绪墙随设备重连逐格变绿。自动化测试覆盖完整边沿链路（Polar 连接事件→开关关闭→提示→就绪保持→手动重开粘住）。**全量 289 项测试通过，analyze 0 error/warning。** APK SHA-256 `4d95a71f0167a840ffb1e5c6f3a42104628eb7d5903081bdfb6e956b011dd040`，已装并存包。
 - 新发现（非本次改动引入）：App 冷启动后 Polar H10 与 ElasTech 不自动重连（双耳会），音频输入开关也不记忆，需要进各自设备页手动重连。真实采集 SOP 里要包含"开 App 后检查四格全绿"这一步；是否做自动重连留待与用户讨论。
 
+### 2026-12-05 深夜：开机自动重连 + 音频记忆（提交 b501afe，已解决上条遗留）
+
+- **`lib/models/startup_connection_restore.dart`（新）**：main.dart 创建 recorder 时挂载。被动监听 recorder 快照记忆——Polar 连接成功存设备 ID、ElasTech 连上存布尔、音频存开关+选中源（ID+名称）；启动时恢复：Polar `connect(上次ID)`、ElasTech `connectSmartH()`、音频 setEnabled+selectSource(记忆的源)+apply。已连接/连接中跳过，`isRecordingLocked` 时不动作，失败静默（磁贴如实显示）。腰带控制器由 main.dart 显式传入（recorder 的腰带 getter 仅 Android 非空，测试主机上为 null）。
+- **音频磁贴三态**：Off / On+源名（绿）/ **Not detected（黄）**。判定用新增的 `isAudioInputSelected` / `isAudioInputSourceAvailable`（io+web 同步添加）：记忆中的源不在平台源列表时警示而不悄悄换源。就绪墙 initState/dispose 挂 `startAudioInputSourceRefresh`（**AudioInputController 源刷新已改引用计数**，与传感器配置页共存安全），3 秒轮询让 DJI 拔插即时反映。
+- 测试：`test/models/startup_connection_restore_test.dart` 5 项（假 AudioInputPlatform；注意 ElasTech acceptEvent 需先发 `connecting` 再发 `connection_state` 才会 connected）。**全量 294 项通过，analyze 0/0。** APK SHA-256 `7c8ee4981fd848864c75d22ca56f8156a69f6f7d06fdc1d1f2a9adef81ee24ee`（经无线 adb 安装——USB 口当时已让给 DJI，装机走的是热点通道，恰好验证了无线方案的可行性）。
+- **真机端到端验证**：手动连 Polar（设备 20630135）+ ElasTech（48:70:1E:79:79:CD）+ 音频 System Default → force-stop → 重开 16 秒后 Polar 77 bpm、ElasTech Receiving、音频 On 全部自动恢复（双耳走原有机制，一只先回）。注意：本次验证时 DJI 未插手机，故音频记忆的是 System Default；"记住 USB 源后拔掉→黄警"路径有 widget 测试覆盖，真机待 DJI 在场时顺带确认。
+
 **尚未验收（与上一轮相同，继续有效）：** 真实 OpenEarable 双耳、ElasTech、Polar H10、DJI Mic 2 的全绿启动、正式启停、断流警告、长采及锁屏稳定性；未经用户确认不得开始真实受试者正式录制；`hardware_shared_clock=false`、`cross_device_accuracy_us=null` 结论不变，本次 UI 改版不提供硬件级同步证明。
 
 ### 2026-12-05 全屏设备预检与采集中控台（模拟验收完成，真实联合验收待做）
