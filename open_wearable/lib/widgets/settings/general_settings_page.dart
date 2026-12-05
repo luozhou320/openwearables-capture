@@ -260,7 +260,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                 context,
                                 title: context.tr('Live data'),
                                 description: context.tr(
-                                  'Adjust graph visibility and update behavior in Sensors › Live Data',
+                                  'Adjust graph visibility and update behavior in the Live Data tab',
                                 ),
                               ),
                               _buildSettingGroup(
@@ -279,7 +279,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                     ),
                                     subtitle: Text(
                                       context.tr(
-                                        'Stop live chart updates in the Sensors › Live Data views',
+                                        'Stop live chart updates in the Live Data views',
                                       ),
                                     ),
                                   ),
@@ -298,7 +298,7 @@ class _GeneralSettingsPageState extends State<GeneralSettingsPage> {
                                     ),
                                     subtitle: Text(
                                       context.tr(
-                                        'Hides live data graphs in Sensors › Live Data until samples arrive',
+                                        'Hides live data graphs until samples arrive',
                                       ),
                                     ),
                                   ),

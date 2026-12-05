@@ -69,6 +69,19 @@
 
 **验证产物清理**：本次创建的测试受试者 P001 保留在 App 注册表中（后续台架测试直接复用，不要用于正式受试者数据）；三段测试录制目录（19:26、19:49、19:56 无受试者、22:17 P001）留在手机外部存储，由用户决定是否导出/删除。
 
+### 2026-12-05 深夜④：老功能逻辑整改——Recorder 并入 Capture、配置按设备归位、呼吸音更名、双耳合并配置
+
+用户指出四块老逻辑没整改完：①Sensors 里的 Recorder 应拿掉（录制已整合进 Capture）；②Sensors→Configure 的配置功能应分别归到 OpenEarable 蓝牙连接页和音频页；③"Audio input"名字不直观，要体现呼吸音采集（DJI Mic 2）；④双耳应恢复 OpenWearable 原名逻辑不区分左右，配置时一次 Apply 推两只，不应逐只应用。整改如下：
+
+- **Sensors 页整体删除**：`sensor_page.dart`、`local_recorder_view.dart`、`local_recorder_all_recordings_page.dart`、`local_recorder_see_all_recordings_card.dart`、`home_page_overview.dart` 及其测试删除；`/sensors`、`/recordings` 路由移除；连接弹层里"传感器配置与录制"入口删除。录制入口只剩 Capture 就绪墙一处。
+- **OpenEarable 配置独立页**：新 `openearable_sensor_settings_page.dart`（路由 `/openearable-sensors`），入口在 Connect Devices 页 Connected 区新增的 "Sensor settings — One Apply pushes the same profile to both earbuds." 卡片（有已连接设备时出现）。页内 SensorConfigurationView 的麦克风卡片已移除（音频有了自己的页）；Apply 仍是对 primary+mirrored 一次性推两只耳机——合并对（`L+R · Settings are applied to both paired devices.`）一行完成，真机确认无逐只应用。
+- **"Audio input"更名"Breath sound"**：新 `breath_sound_page.dart`（路由 `/breath-sound`）：说明文案（DJI Mic 2 USB 接收器录气管呼吸音）+ 麦克风卡片 + 独立 Apply 按钮（调 `applySelectedAudioInputSource()` + AppToast）。就绪墙磁贴、门控缺项文案（`required_capture_inputs.dart`）、录制页音频行 fallback、麦克风卡片标题（`Breath Sound Microphone` / 行标签 `Breath sound mic` / 弹层标题）全部同步更名；中文词条 `呼吸音` / `呼吸音麦克风`。
+- **双耳行名回退**：录制页 liveDeviceHealth 的耳耳机行恢复纯 `device_name`（去掉此前加的 `(left)/(right)` 后缀），与 OpenWearable 原逻辑一致；两只同名靠 `device_id` 区分。传感器配置视图本就是合并对逻辑，未变。
+- **遗留**：`recording_controls.dart` 里直连 startRecording 的旧按钮仍是全工程无引用的死代码，未动；`local_recorder` 目录其余文件（storage/files/session_screen/dashboard 等）仍被 Capture 与 Data 页使用，保留。general_settings 里三处"Sensors › Live Data"帮助文案同步改为 Live Data 页签表述。
+- **测试**：299 → 296 项（删了 3 项 overview 旧测试）全部通过，analyze 0 error/warning；capture_shell 断言更新（弹层无配置入口、缺项文案 `呼吸音`）；中文本地化测试改用新译名；删掉的 SensorPage 无残余引用。
+- **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
+- **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
+
 ### 2026-12-05 全屏设备预检与采集中控台（模拟验收完成，真实联合验收待做）
 
 - **启动已拆成“预备”和“正式提交”。** 打开开始录制页后立即并行准备所需输入，3-2-1 倒计时同时运行；只有倒计时结束、预备完成且清单全部就绪才提交。`就绪后立即开始` 只跳过倒计时，不能跳过设备全绿条件。

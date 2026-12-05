@@ -166,8 +166,7 @@ void main() {
 
     expect(find.text('骨传导加速度计'), findsOneWidget);
     expect(find.text('设备端文件名前缀'), findsOneWidget);
-    expect(find.text('外接 / 手机音频'), findsWidgets);
-    expect(find.text('外接麦克风'), findsWidgets);
+    expect(find.text('呼吸音麦克风'), findsWidgets);
     expect(find.text('系统默认'), findsWidgets);
     expect(find.text('应用配置'), findsOneWidget);
     expect(find.text('无标签'), findsOneWidget);
@@ -177,9 +176,16 @@ void main() {
     expect(find.text('已启用 · 系统默认（48 kHz WAV）'), findsOneWidget);
 
     // Open microphone sheet and switch from System Default to Off.
-    await tester.tap(find.text('外接麦克风').first);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(InkWell),
+            matching: find.text('呼吸音麦克风'),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
-    expect(find.text('外接 / 手机麦克风'), findsOneWidget);
+    expect(find.text('呼吸音麦克风'), findsWidgets);
     expect(find.text('音频源'), findsOneWidget);
     expect(find.text('刷新输入设备'), findsOneWidget);
 

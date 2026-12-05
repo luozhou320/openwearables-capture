@@ -30,7 +30,11 @@ class AppL10n {
     'Settings': '设置',
     'Capture': '采集',
     'Data': '数据',
-    'Audio input': '音频输入',
+    'Breath sound': '呼吸音',
+    'Sensor settings': '传感器设置',
+    'OpenEarable sensor settings': 'OpenEarable 传感器设置',
+    'One Apply pushes the same profile to both earbuds.':
+        '一次“应用配置”会同时推送到两只耳机。',
     'connected': '台已连接',
     'All inputs ready': '所有输入已就绪',
     'Waiting for inputs': '等待输入设备',
@@ -38,26 +42,9 @@ class AppL10n {
     'Start recording': '开始采集',
     'Missing': '缺少',
     'Select a participant to begin': '选择受试者并开始访视后才能采集',
-    'Sensor configuration & recorder': '传感器配置与录制',
-    'Sensor profiles and the advanced recorder': '传感器方案与高级录制页',
     'Manage devices': '管理设备',
     'Not detected': '未检测到设备',
     'Demo replay turned off: real devices connected': '已连接真实设备，演示回放已自动关闭',
-    'How the OpenWearables App Works': '使用流程',
-    'Typical workflow: connect devices, configure sensors, validate signal quality, then record.':
-        '常规流程：连接设备、配置传感器、检查信号质量，然后开始录制。',
-    'Connect devices': '连接设备',
-    'Connect OpenEarable, ElasTech or Polar H10.':
-        '连接 OpenEarable、ElasTech 或 Polar H10。',
-    'Configure OpenEarable (optional)': '配置 OpenEarable（可选）',
-    'Set earbud channels and sampling when used.': '使用时设置耳机通道和采样参数。',
-    'View sensor data': '查看传感器数据',
-    'Check live signal quality before capture.': '采集前检查实时信号质量。',
-    'Record': '录制',
-    'Start and monitor recording.': '开始并监控录制。',
-    'Sensors › Configure': '传感器 › 配置',
-    'Sensors › Live Data': '传感器 › 实时数据',
-    'Sensors › Recorder': '传感器 › 录制',
     'Recording active': '正在录制',
     'Recording since {time}': '开始于 {time}',
     'RECORDING': '录制中',
@@ -148,14 +135,13 @@ class AppL10n {
     'Turns configurable sensors off after 10s in background when possible':
         '条件允许时，App 进入后台 10 秒后关闭可配置的传感器',
     'Live data': '实时数据',
-    'Adjust graph visibility and update behavior in Sensors › Live Data':
-        '调整“传感器 › 实时数据”中的图表显示和更新方式',
+    'Adjust graph visibility and update behavior in the Live Data tab':
+        '调整“实时数据”页签中的图表显示和更新方式',
     'Disable live data graphs': '停用实时数据图表',
-    'Stop live chart updates in the Sensors › Live Data views':
-        '停止“传感器 › 实时数据”页面中的图表更新',
+    'Stop live chart updates in the Live Data views':
+        '停止“实时数据”页面中的图表更新',
     'Hide live data graphs without data': '无数据时隐藏实时图表',
-    'Hides live data graphs in Sensors › Live Data until samples arrive':
-        '收到样本前隐藏“传感器 › 实时数据”中的图表',
+    'Hides live data graphs until samples arrive': '收到样本前隐藏实时数据图表',
     'Show sampling rates': '显示采样率',
     'Show expected and actual sampling rates on live graphs':
         '在实时图表上显示预期和实际采样率',
@@ -464,17 +450,17 @@ class AppL10n {
         '无法更新{targets}，请检查连接后重试。',
     'Prefix not saved': '前缀未保存',
 
-    // External / phone microphone configuration.
-    'External / Phone Audio': '外接 / 手机音频',
-    'System Audio': '系统音频',
+    // Breath-sound microphone configuration.
+    'Breath Sound Microphone': '呼吸音麦克风',
+    'Breath sound mic': '呼吸音麦克风',
+    'The DJI Mic 2 USB receiver captures tracheal breath sounds alongside the earbud SD sessions.':
+        'DJI Mic 2 USB 接收器与耳机 SD 卡同步录制气管呼吸音。',
     'OpenEarable already records to SD. Choose a USB external mic (or Off) to avoid duplicate Bluetooth audio.':
         'OpenEarable 已在记录至 SD 卡。请选择 USB 外接麦克风（或“关闭”）以避免重复蓝牙音频。',
     'Recorded into the phone session alongside OpenEarable SD (select USB tracheal mic, or Off to disable).':
         '与 OpenEarable SD 卡同步录入手机会话（建议选择 USB 气管麦克风，或选“关闭”停用）。',
-    'External Microphone': '外接麦克风',
     'System Microphone': '系统麦克风',
     'System Default': '系统默认',
-    'External / Phone Microphone': '外接 / 手机麦克风',
     'Microphone': '麦克风',
     'Recorded into the phone session alongside OpenEarable SD. Select your USB tracheal mic or Off.':
         '与 OpenEarable SD 卡同步录入手机会话，请选择 USB 气管麦克风或“关闭”。',

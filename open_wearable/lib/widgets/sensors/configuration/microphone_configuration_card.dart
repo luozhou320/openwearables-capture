@@ -6,7 +6,8 @@ import 'package:open_wearable/models/audio_input_source.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:provider/provider.dart';
 
-/// Displays app-local microphone recording as a virtual sensor configuration.
+/// Displays the breath-sound microphone (e.g. the DJI Mic 2 USB receiver)
+/// as a virtual sensor configuration.
 ///
 /// The card intentionally mirrors wearable sensor configuration rows while
 /// writing only to [SensorRecorderProvider]. It does not apply settings to a
@@ -100,8 +101,8 @@ class _MicrophoneConfigurationCardState
                     PlatformText(
                       context.tr(
                         recorderProvider.usesEarableSdStorage
-                            ? 'External / Phone Audio'
-                            : 'System Audio',
+                            ? 'Breath Sound Microphone'
+                            : 'Microphone',
                       ),
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.bold,
@@ -156,7 +157,7 @@ class _MicrophoneConfigurationCardState
                             child: Text(
                               context.tr(
                                 recorderProvider.usesEarableSdStorage
-                                    ? 'External Microphone'
+                                    ? 'Breath sound mic'
                                     : 'System Microphone',
                               ),
                               maxLines: 1,
@@ -228,7 +229,7 @@ class _MicrophoneConfigurationCardState
                                 Text(
                                   modalContext.tr(
                                     recorderProvider.usesEarableSdStorage
-                                        ? 'External / Phone Microphone'
+                                        ? 'Breath Sound Microphone'
                                         : 'Microphone',
                                   ),
                                   style: Theme.of(modalContext)

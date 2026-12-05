@@ -151,16 +151,6 @@ class _CaptureShellPageState extends State<CaptureShellPage> {
                   },
                 ),
               ),
-              const Divider(height: 24),
-              _SheetEntry(
-                icon: Icons.tune_rounded,
-                title: 'Sensor configuration & recorder',
-                subtitle: 'Sensor profiles and the advanced recorder',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  context.push('/sensors');
-                },
-              ),
             ],
           ),
         ),

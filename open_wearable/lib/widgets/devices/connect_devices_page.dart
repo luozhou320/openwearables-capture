@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
+import 'package:go_router/go_router.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart' hide logger;
+import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/permissions_helper.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:universal_ble/universal_ble.dart';
@@ -14,6 +16,7 @@ import 'package:open_wearable/models/wearable_display_group.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/devices/devices_page.dart';
+import 'package:open_wearable/widgets/devices/openearable_sensor_settings_page.dart';
 import 'package:open_wearable/widgets/recording_activity_indicator.dart';
 import 'package:provider/provider.dart';
 
@@ -258,6 +261,23 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
                   ],
                 ],
               ),
+            if (connectedWearables.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: Text(context.tr('Sensor settings')),
+                  subtitle: Text(
+                    context.tr(
+                      'One Apply pushes the same profile to both earbuds.',
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(openEarableSensorSettingsPath),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             _buildSectionHeader(
               context,

@@ -11,6 +11,7 @@ import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
+import 'package:open_wearable/widgets/capture_shell/breath_sound_page.dart';
 import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_files.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_storage.dart';
@@ -192,7 +193,7 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
                 ),
               _DeviceTile(
                 icon: Icons.mic_none_outlined,
-                name: context.tr('Audio input'),
+                name: context.tr('Breath sound'),
                 value: !recorder.isAudioInputSelected
                     ? context.tr('Off')
                     : (recorder.isAudioInputSourceAvailable
@@ -208,7 +209,7 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
                     : (recorder.isAudioInputSourceAvailable
                         ? _TileState.ready
                         : _TileState.warning),
-                onTap: () => context.push('/sensors'),
+                onTap: () => context.push(breathSoundPath),
               ),
             ],
           ),

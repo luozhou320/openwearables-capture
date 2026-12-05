@@ -1,6 +1,7 @@
 /// Protocol rule for real (non-demo) capture sessions: both OpenEarable
-/// earbuds, the ElasTech belt, the Polar H10 and a working audio input are
-/// all mandatory, and a participant with an active visit must be selected.
+/// earbuds, the ElasTech belt, the Polar H10 and a working breath-sound
+/// audio input (DJI Mic 2) are all mandatory, and a participant with an
+/// active visit must be selected.
 /// Demo replay is exempt — it exists to exercise the dashboard without
 /// hardware and is visibly marked as synthetic.
 class RequiredCaptureInputs {
@@ -18,7 +19,7 @@ class RequiredCaptureInputs {
       if (earableCount < 2) 'OpenEarable ×2',
       if (!beltReady) 'ElasTech',
       if (!polarConnected) 'Polar H10',
-      if (!audioReady) 'Audio input',
+      if (!audioReady) 'Breath sound',
     ];
   }
 

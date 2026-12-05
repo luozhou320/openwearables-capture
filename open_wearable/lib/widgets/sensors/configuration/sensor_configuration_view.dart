@@ -10,7 +10,6 @@ import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/app_toast.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
-import 'package:open_wearable/widgets/sensors/configuration/microphone_configuration_card.dart';
 import 'package:open_wearable/widgets/sensors/configuration/sensor_configuration_device_row.dart';
 import 'package:provider/provider.dart';
 
@@ -45,10 +44,6 @@ class SensorConfigurationView extends StatelessWidget {
         children: [
           Center(child: Text(context.tr('No devices connected'))),
           const SizedBox(height: 12),
-          if (MicrophoneConfigurationCard.isSupported) ...[
-            const MicrophoneConfigurationCard(),
-            const SizedBox(height: 12),
-          ],
           _buildApplyConfigButton(
             context,
             targets: const <_ConfigApplyTarget>[],
@@ -100,8 +95,6 @@ class SensorConfigurationView extends StatelessWidget {
               wearablesProvider: wearablesProvider,
             ),
           ),
-          if (MicrophoneConfigurationCard.isSupported)
-            const MicrophoneConfigurationCard(),
           if (_isAppStorePreview) _buildPreviewPostureImuModeCard(context),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -344,8 +337,9 @@ class SensorConfigurationView extends StatelessWidget {
   }) async {
     final recorderProvider = context.read<SensorRecorderProvider>();
     if (recorderProvider.isRecordingLocked) return;
-    final audioApplied = await recorderProvider.applySelectedAudioInputSource();
-    if (recorderProvider.isRecordingLocked) return;
+    // Phone breath-sound audio has its own page with its own Apply action;
+    // this view only pushes wearable sensor profiles.
+    const audioApplied = false;
     int actionableCount = 0;
 
     bool didApplyMicrophoneConfiguration = false;

@@ -257,8 +257,6 @@ class SensorRecorderProvider with ChangeNotifier {
     for (final device in _earableSdSession?.metadata ?? const []) {
       final connected = device['bluetooth_connected'] == true;
       final status = device['status']?.toString() ?? '';
-      final side = device['side']?.toString() ?? '';
-      final baseName = device['device_name']?.toString() ?? 'OpenEarable';
       final state = !connected || status.contains('unknown')
           ? CaptureDeviceReadinessState.error
           : status == 'recording_configuration_confirmed' ||
@@ -268,7 +266,7 @@ class SensorRecorderProvider with ChangeNotifier {
       health.add(
         CaptureDeviceReadiness(
           id: device['device_id']!.toString(),
-          name: side.isEmpty ? baseName : '$baseName ($side)',
+          name: device['device_name']?.toString() ?? 'OpenEarable',
           state: state,
           detail: !connected
               ? 'Bluetooth disconnected; SD state unknown'
@@ -333,7 +331,7 @@ class SensorRecorderProvider with ChangeNotifier {
       health.add(
         CaptureDeviceReadiness(
           id: 'audio',
-          name: appliedAudioInputSource?.label ?? 'Audio input',
+          name: appliedAudioInputSource?.label ?? 'Breath sound',
           state: active
               ? CaptureDeviceReadinessState.ready
               : CaptureDeviceReadinessState.error,
@@ -444,7 +442,7 @@ class SensorRecorderProvider with ChangeNotifier {
       if (!replayDemo && isAudioInputEnabled)
         CaptureDeviceReadiness(
           id: 'audio',
-          name: appliedAudioInputSource?.label ?? 'Audio input',
+          name: appliedAudioInputSource?.label ?? 'Breath sound',
           state: CaptureDeviceReadinessState.waiting,
           detail: 'Checking audio input',
         ),

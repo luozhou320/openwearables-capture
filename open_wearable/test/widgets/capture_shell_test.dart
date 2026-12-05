@@ -214,7 +214,6 @@ void main() {
         );
     expect(inSheet('OpenEarable'), findsOneWidget);
     expect(inSheet('Polar H10'), findsOneWidget);
-    expect(inSheet('传感器配置与录制'), findsOneWidget);
   });
 
   testWidgets('selecting the Data tab refreshes recordings created later',
@@ -264,7 +263,7 @@ void main() {
     // One device alone is not enough: the wall lists what is still missing.
     expect(find.text('所有输入已就绪'), findsNothing);
     expect(
-      find.text('缺少: OpenEarable ×2 · ElasTech · 音频输入'),
+      find.text('缺少: OpenEarable ×2 · ElasTech · 呼吸音'),
       findsOneWidget,
     );
 
@@ -283,7 +282,7 @@ void main() {
     expect(find.text('选择受试者'), findsOneWidget);
     expect(find.text('Polar H10'), findsOneWidget);
     expect(
-      find.text('缺少: OpenEarable ×2 · ElasTech · Polar H10 · 音频输入'),
+      find.text('缺少: OpenEarable ×2 · ElasTech · Polar H10 · 呼吸音'),
       findsOneWidget,
     );
 
