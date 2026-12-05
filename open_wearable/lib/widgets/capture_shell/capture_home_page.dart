@@ -38,6 +38,23 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
 
   bool get _isBusy => _isStartingRecording || _isCountdownOpen;
 
+  SensorRecorderProvider? _recorderRef;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep the platform audio source list fresh while the wall is visible so
+    // the tile notices an unplugged or reconnected microphone.
+    _recorderRef = context.read<SensorRecorderProvider>();
+    _recorderRef?.startAudioInputSourceRefresh();
+  }
+
+  @override
+  void dispose() {
+    _recorderRef?.stopAudioInputSourceRefresh();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final recorder = context.watch<SensorRecorderProvider>();
@@ -162,14 +179,21 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
               _DeviceTile(
                 icon: Icons.mic_none_outlined,
                 name: context.tr('Audio input'),
-                value: audioEnabled
-                    ? context.tr('On')
-                    : context.tr('Off'),
-                unit: audioEnabled
+                value: !recorder.isAudioInputSelected
+                    ? context.tr('Off')
+                    : (recorder.isAudioInputSourceAvailable
+                        ? context.tr('On')
+                        : context.tr('Not detected')),
+                unit: recorder.isAudioInputSelected &&
+                        recorder.isAudioInputSourceAvailable
                     ? (recorder.appliedAudioInputSource?.label ??
                         recorder.selectedAudioInputSource?.label)
                     : null,
-                state: audioEnabled ? _TileState.ready : _TileState.idle,
+                state: !recorder.isAudioInputSelected
+                    ? _TileState.idle
+                    : (recorder.isAudioInputSourceAvailable
+                        ? _TileState.ready
+                        : _TileState.warning),
                 onTap: () => context.push('/sensors'),
               ),
             ],
@@ -345,7 +369,7 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
   }
 }
 
-enum _TileState { idle, pending, ready }
+enum _TileState { idle, pending, ready, warning }
 
 class _DeviceTile extends StatelessWidget {
   const _DeviceTile({
@@ -370,6 +394,7 @@ class _DeviceTile extends StatelessWidget {
     final stateColor = switch (state) {
       _TileState.ready => AppTheme.instrumentReady,
       _TileState.pending => AppTheme.instrumentWarning,
+      _TileState.warning => AppTheme.instrumentWarning,
       _TileState.idle => colors.onSurfaceVariant,
     };
     return Material(

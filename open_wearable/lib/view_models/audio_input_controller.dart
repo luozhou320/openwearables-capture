@@ -52,6 +52,7 @@ class AudioInputController extends ChangeNotifier {
   final AudioInputPlatform _platform;
 
   Timer? _sourceRefreshTimer;
+  int _sourceRefreshUsers = 0;
   List<AudioInputSource> _sources = const [AudioInputSource.systemDefault];
   AudioInputSource? _selectedSource;
   AudioInputSource? _appliedSource;
@@ -89,8 +90,12 @@ class AudioInputController extends ChangeNotifier {
   /// Recent normalized audio levels for waveform display.
   List<double> get waveformData => List.unmodifiable(_waveformData);
 
-  /// Starts periodic source discovery while the configuration UI is mounted.
+  /// Starts periodic source discovery while a consumer UI is mounted.
+  ///
+  /// Reference-counted so overlapping consumers (readiness wall plus the
+  /// sensor configuration page) can each pair start/stop safely.
   void startSourceRefresh() {
+    _sourceRefreshUsers++;
     if (_sourceRefreshTimer != null) {
       return;
     }
@@ -101,8 +106,10 @@ class AudioInputController extends ChangeNotifier {
     );
   }
 
-  /// Stops periodic source discovery.
+  /// Stops periodic source discovery for one consumer.
   void stopSourceRefresh() {
+    if (_sourceRefreshUsers > 0) _sourceRefreshUsers--;
+    if (_sourceRefreshUsers > 0) return;
     _sourceRefreshTimer?.cancel();
     _sourceRefreshTimer = null;
   }

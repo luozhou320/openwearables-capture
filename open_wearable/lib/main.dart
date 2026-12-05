@@ -41,6 +41,7 @@ import 'package:open_wearable/widgets/onboarding/permissions_onboarding_page.dar
 
 import 'models/bluetooth_auto_connector.dart';
 import 'models/logger.dart';
+import 'models/startup_connection_restore.dart';
 import 'view_models/app_banner_controller.dart';
 import 'view_models/capture_timer_controller.dart';
 import 'view_models/label_provider.dart';
@@ -52,6 +53,11 @@ SensorRecorderProvider _createRecorder(
 ) {
   final recorder = SensorRecorderProvider(elastechBleInput: elastechBleInput);
   unawaited(recorder.loadResearchParticipants());
+  // Bring back Polar / ElasTech / audio input from the previous session.
+  // The coordinator stays alive through its listener on the recorder.
+  unawaited(
+    StartupConnectionRestore().attach(recorder, belt: elastechBleInput),
+  );
   return recorder;
 }
 

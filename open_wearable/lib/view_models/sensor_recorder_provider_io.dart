@@ -670,6 +670,20 @@ class SensorRecorderProvider with ChangeNotifier {
   AudioInputSource? get appliedAudioInputSource =>
       _supportedAudioInput?.appliedSource;
   bool get isAudioInputEnabled => _supportedAudioInput?.isEnabled ?? false;
+
+  /// Whether the operator has chosen any audio input (intent), regardless of
+  /// whether monitoring/recording is currently active.
+  bool get isAudioInputSelected =>
+      _supportedAudioInput?.selectedSource != null;
+
+  /// Whether the selected (or applied) audio source is present in the latest
+  /// platform source list. System default is always considered available.
+  bool get isAudioInputSourceAvailable {
+    final input = _supportedAudioInput;
+    final source = input?.selectedSource ?? input?.appliedSource;
+    if (source == null || source.isSystemDefault) return true;
+    return input!.sources.any((candidate) => candidate.id == source.id);
+  }
   bool get isAudioRecordingActive =>
       _supportedAudioInput?.isRecordingActive ?? false;
   bool get isAudioMonitoringActive =>
