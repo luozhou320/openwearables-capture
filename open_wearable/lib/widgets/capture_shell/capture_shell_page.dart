@@ -5,12 +5,17 @@ import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/capture_shell/capture_home_page.dart';
+import 'package:open_wearable/widgets/capture_shell/live_data_page.dart';
 import 'package:open_wearable/widgets/capture_shell/recordings_page.dart';
 import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
 import 'package:open_wearable/widgets/settings/settings_page.dart';
 import 'package:provider/provider.dart';
 
-/// Dark-instrument shell: three destinations in a floating capsule plus a
+/// Cross-route requests to focus a shell tab (e.g. the Sensors page jumping
+/// to Live Data after applying profiles). The shell consumes and clears it.
+final ValueNotifier<int?> captureShellTabRequest = ValueNotifier<int?>(null);
+
+/// Dark-instrument shell: four destinations in a floating capsule plus a
 /// persistent device-connection action, following the DJI Mimo layout where
 /// connection is a first-class citizen outside the tab bar.
 class CaptureShellPage extends StatefulWidget {
@@ -23,24 +28,41 @@ class CaptureShellPage extends StatefulWidget {
 }
 
 class _CaptureShellPageState extends State<CaptureShellPage> {
-  late int _index = widget.initialIndex.clamp(0, 2);
+  static const int _dataTabIndex = 2;
+
+  late int _index = widget.initialIndex.clamp(0, 3);
   final ValueNotifier<int> _dataRefreshSignal = ValueNotifier<int>(0);
 
   @override
+  void initState() {
+    super.initState();
+    captureShellTabRequest.addListener(_onTabRequest);
+  }
+
+  @override
   void dispose() {
+    captureShellTabRequest.removeListener(_onTabRequest);
     _dataRefreshSignal.dispose();
     super.dispose();
   }
 
+  void _onTabRequest() {
+    final requested = captureShellTabRequest.value;
+    if (requested == null || !mounted) return;
+    captureShellTabRequest.value = null;
+    _selectSection(requested.clamp(0, 3));
+  }
+
   void _selectSection(int value) {
     setState(() => _index = value);
-    if (value == 1) _dataRefreshSignal.value++;
+    if (value == _dataTabIndex) _dataRefreshSignal.value++;
   }
 
   @override
   Widget build(BuildContext context) {
     final sections = [
       const CaptureHomePage(),
+      const LiveDataPage(),
       RecordingsPage(refreshSignal: _dataRefreshSignal),
       SettingsPage(
         onLogsRequested: () => context.push('/log-files'),
@@ -132,8 +154,8 @@ class _CaptureShellPageState extends State<CaptureShellPage> {
               const Divider(height: 24),
               _SheetEntry(
                 icon: Icons.tune_rounded,
-                title: 'Sensor configuration & live data',
-                subtitle: 'Configure sensors, inspect waveforms, advanced recorder',
+                title: 'Sensor configuration & recorder',
+                subtitle: 'Sensor profiles and the advanced recorder',
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   context.push('/sensors');
@@ -217,20 +239,28 @@ class _InstrumentNavBar extends StatelessWidget {
                       onTap: () => onSelected(0),
                     ),
                     _NavItem(
+                      key: const Key('capture-shell-tab-livedata'),
+                      icon: Icons.show_chart_rounded,
+                      selectedIcon: Icons.show_chart_rounded,
+                      label: context.tr('Live Data'),
+                      selected: index == 1,
+                      onTap: () => onSelected(1),
+                    ),
+                    _NavItem(
                       key: const Key('capture-shell-tab-data'),
                       icon: Icons.folder_outlined,
                       selectedIcon: Icons.folder,
                       label: context.tr('Data'),
-                      selected: index == 1,
-                      onTap: () => onSelected(1),
+                      selected: index == 2,
+                      onTap: () => onSelected(2),
                     ),
                     _NavItem(
                       key: const Key('capture-shell-tab-settings'),
                       icon: Icons.settings_outlined,
                       selectedIcon: Icons.settings,
                       label: context.tr('Settings'),
-                      selected: index == 2,
-                      onTap: () => onSelected(2),
+                      selected: index == 3,
+                      onTap: () => onSelected(3),
                     ),
                   ],
                 ),

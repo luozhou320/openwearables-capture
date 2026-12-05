@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logger/logger.dart';
 import 'package:open_wearable/l10n/app_l10n.dart';
+import 'package:open_wearable/models/required_capture_inputs.dart';
 import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
@@ -94,14 +95,27 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
 
     final participant = recorder.participants.selectedProfile;
     final visit = recorder.participants.activeVisit;
-    final hasInputs = realInputs || _replayDemo;
-    final canStart = hasInputs &&
-        !recorder.isRecordingLocked &&
+    // Protocol gate: both earbuds, ElasTech, Polar H10 and a working audio
+    // input are all mandatory for a real session, plus a selected participant
+    // with an active visit. Demo replay is the only exempt path.
+    final missingDevices = RequiredCaptureInputs.missingDevices(
+      earableCount: earableCount,
+      beltReady: beltConnected,
+      polarConnected: polar.connected,
+      audioReady: recorder.isAudioInputSelected &&
+          recorder.isAudioInputSourceAvailable,
+    );
+    final participantReady = RequiredCaptureInputs.participantReady(
+      participantSelected: participant != null,
+      visitActive: visit != null,
+    );
+    final canStart = !recorder.isRecordingLocked &&
         !_isBusy &&
         (_replayDemo ||
-            (belt?.connecting != true &&
-                !recorder.isParticipantChangePending &&
-                (participant == null || visit != null)));
+            (missingDevices.isEmpty &&
+                participantReady &&
+                belt?.connecting != true &&
+                !recorder.isParticipantChangePending));
 
     return SafeArea(
       bottom: false,
@@ -227,11 +241,13 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
                   ? context.tr('Recording in progress')
                   : canStart
                       ? context.tr('All inputs ready')
-                      : context.tr(_missingHint(
+                      : _gateHint(
+                          context,
+                          missingDevices: missingDevices,
+                          demoSelected: _replayDemo,
                           participantSelected: participant != null,
                           visitStarted: visit != null,
-                          hasInputs: hasInputs,
-                        )),
+                        ),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -243,18 +259,26 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
     );
   }
 
-  String _missingHint({
+  String _gateHint(
+    BuildContext context, {
+    required List<String> missingDevices,
+    required bool demoSelected,
     required bool participantSelected,
     required bool visitStarted,
-    required bool hasInputs,
   }) {
-    if (participantSelected && !visitStarted) {
-      return 'Start or resume a visit';
+    // With the demo switch on the start action is already unlocked, so the
+    // hint only needs to cover the real-capture requirements.
+    if (!demoSelected && missingDevices.isNotEmpty) {
+      final names = missingDevices.map((name) => context.tr(name)).join(' · ');
+      return '${context.tr('Missing')}: $names';
     }
-    if (!hasInputs) {
-      return 'Connect a device or enable the demo to begin';
+    if (!demoSelected && !participantSelected) {
+      return context.tr('Select a participant to begin');
     }
-    return 'Waiting for inputs';
+    if (!demoSelected && !visitStarted) {
+      return context.tr('Start or resume a visit');
+    }
+    return context.tr('Waiting for inputs');
   }
 
   Future<void> _openStartCountdown(SensorRecorderProvider recorder) async {

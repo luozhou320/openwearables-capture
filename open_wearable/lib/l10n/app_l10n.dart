@@ -36,9 +36,10 @@ class AppL10n {
     'Waiting for inputs': '等待输入设备',
     'Connect a device or enable the demo to begin': '请连接设备或开启演示回放',
     'Start recording': '开始采集',
-    'Sensor configuration & live data': '传感器配置与实时数据',
-    'Configure sensors, inspect waveforms, advanced recorder':
-        '配置传感器、查看波形、使用高级录制页',
+    'Missing': '缺少',
+    'Select a participant to begin': '选择受试者并开始访视后才能采集',
+    'Sensor configuration & recorder': '传感器配置与录制',
+    'Sensor profiles and the advanced recorder': '传感器方案与高级录制页',
     'Manage devices': '管理设备',
     'Not detected': '未检测到设备',
     'Demo replay turned off: real devices connected': '已连接真实设备，演示回放已自动关闭',

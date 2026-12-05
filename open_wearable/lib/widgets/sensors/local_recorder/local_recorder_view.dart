@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logger/logger.dart';
 import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/labels/label_group.dart';
+import 'package:open_wearable/models/required_capture_inputs.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_dialogs.dart';
 import 'package:provider/provider.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
@@ -414,13 +415,26 @@ class _LocalRecorderViewState extends State<LocalRecorderView> {
             _replayDemo;
         final isBusy =
             _isStartingRecording || _isHandlingStopAction || _isCountdownOpen;
-        final canStartRecording = hasInputs &&
-            !recorder.isRecordingLocked &&
+        // Same protocol gate as the capture wall: both earbuds, ElasTech,
+        // Polar H10, a working audio input and an active visit are all
+        // mandatory for a real session; only the demo is exempt.
+        final missingDevices = RequiredCaptureInputs.missingDevices(
+          earableCount: context.watch<WearablesProvider>().wearables.length,
+          beltReady: beltConnected,
+          polarConnected: recorder.polarSdk.connected,
+          audioReady: recorder.isAudioInputSelected &&
+              recorder.isAudioInputSourceAvailable,
+        );
+        final canStartRecording = !recorder.isRecordingLocked &&
             !isBusy &&
             (_replayDemo ||
-                (belt?.connecting != true &&
-                    !recorder.isParticipantChangePending &&
-                    (participant == null || visit != null)));
+                (missingDevices.isEmpty &&
+                    RequiredCaptureInputs.participantReady(
+                      participantSelected: participant != null,
+                      visitActive: visit != null,
+                    ) &&
+                    belt?.connecting != true &&
+                    !recorder.isParticipantChangePending));
         final researchStatus = recorder.researchCaptureStatus;
         final hasRecordings = _recordings.isNotEmpty;
         final latestRecording = hasRecordings ? _recordings.first : null;

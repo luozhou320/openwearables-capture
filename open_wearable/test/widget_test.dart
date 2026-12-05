@@ -55,6 +55,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('capture-shell-tab-capture')), findsOneWidget);
+    expect(find.byKey(const Key('capture-shell-tab-livedata')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-data')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-settings')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-connect')), findsOneWidget);
@@ -67,7 +68,7 @@ void main() {
     await tester.pumpWidget(buildShell(initialSectionIndex: 3));
     await tester.pump();
 
-    expect(shellStack(tester).index, 2);
+    expect(shellStack(tester).index, 3);
     expect(find.text('General settings'), findsOneWidget);
   });
 }

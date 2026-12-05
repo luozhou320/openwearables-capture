@@ -357,7 +357,9 @@ class SensorRecorderProvider with ChangeNotifier {
       ? null
       : Duration(microseconds: captureTelemetry.nowUs);
   ElasTechBleDiagnosticController? get elastechBleInput {
-    if (!Platform.isAndroid) return null;
+    // Only Android lazily creates the BLE controller; an explicitly injected
+    // instance (main.dart, tests) is returned on every platform.
+    if (_elastechBleInput == null && !Platform.isAndroid) return null;
     if (_elastechBleInput == null) {
       _elastechBleInput = ElasTechBleDiagnosticController();
       _ownsElasTechBleInput = true;

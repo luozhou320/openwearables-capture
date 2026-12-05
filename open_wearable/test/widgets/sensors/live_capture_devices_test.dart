@@ -14,7 +14,7 @@ import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
-import 'package:open_wearable/widgets/sensors/sensor_page.dart';
+import 'package:open_wearable/widgets/capture_shell/live_data_page.dart';
 import 'package:open_wearable/widgets/sensors/values/live_data_graph_settings.dart';
 import 'package:open_wearable/widgets/sensors/values/live_status_badge.dart';
 import 'package:open_wearable/widgets/sensors/values/polar_h10_live_chart.dart';
@@ -191,14 +191,12 @@ void main() {
                 ),
                 child: RepaintBoundary(
                   key: previewKey,
-                  child: const SensorPage(),
+                  child: const Scaffold(body: LiveDataPage()),
                 ),
               ),
             ),
           ),
         );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Live Data'));
         await tester.pumpAndSettle();
         expect(find.text('No sensors connected'), findsOneWidget);
 

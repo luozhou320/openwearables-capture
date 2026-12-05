@@ -4,15 +4,110 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_earable_flutter/open_earable_flutter.dart';
 import 'package:open_wearable/models/app_locale_settings.dart';
+import 'package:open_wearable/models/audio_input_source.dart';
+import 'package:open_wearable/models/elastech_ble_diagnostic.dart';
+import 'package:open_wearable/models/research_participant_registry.dart';
 import 'package:open_wearable/theme/app_theme.dart';
+import 'package:open_wearable/view_models/audio_input_controller.dart';
 import 'package:open_wearable/view_models/capture_timer_controller.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/capture_shell/capture_shell_page.dart';
+import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_models.dart';
+import 'package:open_wearable/widgets/sensors/values/sensor_values_page.dart';
 import 'package:provider/provider.dart';
+
+class _FakeAudioInputPlatform implements AudioInputPlatform {
+  List<AudioInputSource> sources = const [
+    AudioInputSource.systemDefault,
+    djiSource,
+  ];
+
+  static const djiSource = AudioInputSource(
+    id: 'usb-dji-mic',
+    label: 'USB-Audio - Wireless Mic Rx',
+    kind: AudioInputSourceKind.external,
+  );
+
+  @override
+  Future<List<AudioInputSource>> listAudioInputSources() async => sources;
+
+  @override
+  Future<bool> startMonitoring(
+    AudioInputSource source,
+    void Function(double) onLevel,
+  ) async =>
+      true;
+
+  @override
+  Future<void> stopMonitoring() async {}
+
+  @override
+  Future<bool> startRecording(
+    AudioInputSource source,
+    String recordingFolderPath,
+    void Function(double) onLevel,
+  ) async =>
+      true;
+
+  @override
+  Future<List<LocalRecorderDraftFile>> stopRecording() async => const [];
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _FakeEarable implements Wearable {
+  _FakeEarable(this.deviceId);
+
+  @override
+  final String deviceId;
+
+  @override
+  String get name => 'OpenEarable-TEST';
+
+  @override
+  Stream<List<Type>> get capabilityRegistered => const Stream.empty();
+
+  @override
+  bool hasCapability<T>() => false;
+
+  @override
+  void addDisconnectListener(VoidCallback listener) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Recorder whose participant registry can be seeded directly, so the gate
+/// test can flip "participant selected + visit active" without the dialog.
+class _GatedRecorder extends SensorRecorderProvider {
+  _GatedRecorder({
+    required ElasTechBleDiagnosticController belt,
+    required AudioInputPlatform audioInputPlatform,
+  })  : _registry = const ResearchParticipantRegistry(),
+        super(
+          elastechBleInput: belt,
+          audioInputPlatform: audioInputPlatform,
+        );
+
+  ResearchParticipantRegistry _registry;
+
+  void seedParticipants(ResearchParticipantRegistry registry) {
+    _registry = registry;
+    notifyListeners();
+  }
+
+  @override
+  ResearchParticipantRegistry get participants => _registry;
+
+  @override
+  bool get isParticipantChangePending => false;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -35,19 +130,23 @@ void main() {
     await storageRoot.delete(recursive: true);
   });
 
-  Future<SensorRecorderProvider> pumpShell(WidgetTester tester) async {
+  Future<SensorRecorderProvider> pumpShell(
+    WidgetTester tester, {
+    SensorRecorderProvider? recorder,
+    WearablesProvider? wearables,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 1400);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final recorder = SensorRecorderProvider();
-    final wearables = WearablesProvider();
+    recorder ??= SensorRecorderProvider();
+    wearables ??= WearablesProvider();
     final timer = CaptureTimerController()..bindRecorder(recorder);
     addTearDown(() async {
       timer.dispose();
-      recorder.dispose();
-      wearables.dispose();
+      recorder!.dispose();
+      wearables!.dispose();
     });
     await tester.pumpWidget(
       MultiProvider(
@@ -75,25 +174,31 @@ void main() {
     return recorder;
   }
 
-  IndexedStack shellStack(WidgetTester tester) => tester
-      .widget<IndexedStack>(find.byType(IndexedStack).first);
+  IndexedStack shellStack(WidgetTester tester) =>
+      tester.widget<IndexedStack>(find.byType(IndexedStack).first);
 
   testWidgets('shell shows capsule tabs and switches sections',
       (tester) async {
     await pumpShell(tester);
     expect(find.byKey(const Key('capture-shell-tab-capture')), findsOneWidget);
+    expect(find.byKey(const Key('capture-shell-tab-livedata')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-data')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-settings')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-connect')), findsOneWidget);
     expect(shellStack(tester).index, 0);
 
-    await tester.tap(find.byKey(const Key('capture-shell-tab-data')));
+    await tester.tap(find.byKey(const Key('capture-shell-tab-livedata')));
     await tester.pump();
     expect(shellStack(tester).index, 1);
+    expect(find.byType(SensorValuesPage), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('capture-shell-tab-data')));
+    await tester.pump();
+    expect(shellStack(tester).index, 2);
 
     await tester.tap(find.byKey(const Key('capture-shell-tab-settings')));
     await tester.pump();
-    expect(shellStack(tester).index, 2);
+    expect(shellStack(tester).index, 3);
   });
 
   testWidgets('connect action opens the device management sheet',
@@ -109,7 +214,7 @@ void main() {
         );
     expect(inSheet('OpenEarable'), findsOneWidget);
     expect(inSheet('Polar H10'), findsOneWidget);
-    expect(inSheet('传感器配置与实时数据'), findsOneWidget);
+    expect(inSheet('传感器配置与录制'), findsOneWidget);
   });
 
   testWidgets('selecting the Data tab refreshes recordings created later',
@@ -156,8 +261,12 @@ void main() {
     await tester.pump();
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     expect(find.text('已连接真实设备，演示回放已自动关闭'), findsOneWidget);
-    // The real input still keeps the wall ready to start.
-    expect(find.text('所有输入已就绪'), findsOneWidget);
+    // One device alone is not enough: the wall lists what is still missing.
+    expect(find.text('所有输入已就绪'), findsNothing);
+    expect(
+      find.text('缺少: OpenEarable ×2 · ElasTech · 音频输入'),
+      findsOneWidget,
+    );
 
     // Flush the snackbar timer.
     await tester.pump(const Duration(seconds: 5));
@@ -173,14 +282,17 @@ void main() {
     final recorder = await pumpShell(tester);
     expect(find.text('选择受试者'), findsOneWidget);
     expect(find.text('Polar H10'), findsOneWidget);
-    expect(find.text('请连接设备或开启演示回放'), findsOneWidget);
+    expect(
+      find.text('缺少: OpenEarable ×2 · ElasTech · Polar H10 · 音频输入'),
+      findsOneWidget,
+    );
 
-    // Without any input the start button must not open the session screen.
+    // Without the required inputs the start button must not open the flow.
     await tester.tap(find.byIcon(Icons.play_arrow_rounded));
     await tester.pump();
     expect(find.byKey(const Key('recording-session-screen')), findsNothing);
 
-    // Demo replay is an explicit input and unlocks the flow.
+    // Demo replay is the explicit exemption and unlocks the flow.
     await tester.tap(find.text('演示回放'));
     await tester.pump();
     expect(find.text('所有输入已就绪'), findsOneWidget);
@@ -197,5 +309,78 @@ void main() {
     expect(find.byKey(const Key('recording-session-screen')), findsNothing);
     expect(recorder.isRecording, isFalse);
     expect(recorder.isPrepared, isFalse);
+  });
+
+  testWidgets(
+      'all devices connected still requires a participant with an active visit',
+      (tester) async {
+    final belt = ElasTechBleDiagnosticController();
+    addTearDown(belt.dispose);
+    final recorder = _GatedRecorder(
+      belt: belt,
+      audioInputPlatform: _FakeAudioInputPlatform(),
+    );
+    final wearables = WearablesProvider()
+      ..addWearable(_FakeEarable('EAR-L'))
+      ..addWearable(_FakeEarable('EAR-R'));
+    await pumpShell(tester, recorder: recorder, wearables: wearables);
+
+    // Every required device input is live.
+    belt.acceptEvent({
+      'event': 'connecting',
+      'connection_segment': 1,
+      'device': 'TEST-BELT',
+    });
+    belt.acceptEvent({
+      'event': 'connection_state',
+      'connection_segment': 1,
+      'state': 2,
+    });
+    belt.acceptEvent({
+      'event': 'notification_ready',
+      'ok': true,
+      'connection_segment': 1,
+    });
+    recorder.polarSdk.acceptEvent({
+      'event': 'connected',
+      'device': 'TEST-H10',
+      'connection_segment': 1,
+    });
+    await recorder.selectAudioInputSource(_FakeAudioInputPlatform.djiSource);
+    await recorder.refreshAudioInputSources();
+    await tester.pump();
+
+    // No participant yet: the gate stays closed and says why.
+    expect(find.text('选择受试者并开始访视后才能采集'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.pump();
+    expect(find.byKey(const Key('recording-session-screen')), findsNothing);
+
+    // Participant selected but no active visit: still closed.
+    const profile = ResearchParticipantProfile(
+      id: 'P001',
+      name: 'Alice',
+      birthYear: 1990,
+      birthMonth: 5,
+      sex: ParticipantSex.female,
+      heightCm: 165,
+      weightKg: 55,
+    );
+    recorder.seedParticipants(
+      const ResearchParticipantRegistry(profiles: [profile]).select('P001'),
+    );
+    await tester.pump();
+    expect(find.text('开始或继续访视'), findsOneWidget);
+
+    // Active visit: the gate opens.
+    recorder.seedParticipants(
+      recorder.participants.startVisit(165, 55, DateTime(2026, 12, 5)),
+    );
+    await tester.pump();
+    expect(find.text('所有输入已就绪'), findsOneWidget);
+
+    // Flush the belt telemetry timer so the test can end cleanly.
+    belt.acceptEvent({'event': 'disconnected', 'connection_segment': 1});
+    await tester.pump(const Duration(seconds: 1));
   });
 }
