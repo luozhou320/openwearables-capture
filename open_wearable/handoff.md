@@ -63,6 +63,12 @@
 - **真机验证**（ElasTech 与 Polar 均不在场、无受试者）：就绪墙两格灰显、按钮置灰、提示 `Missing: ElasTech · Polar H10`，点击无反应；dock 出现 Live Data，打开即见左耳加速度/陀螺仪/磁力计实时波形。APK SHA-256 `7ba9db9916a75204d69beb9561a5bcb9ecebc06ace6c5ea5bc42801e92e9f9c4`，已装并存包。
 - **注意**：门控变严后，此前"无受试者台架短录"流程不再可行——验证采集必须先建受试者并开访视（或开演示回放）。
 
+**门控放行端到端验证（22:16–22:19，台架）**：创建测试受试者 P001（Test Subject，访视 P001-V01；直接写入 `research_participants.json` 等价于对话框流程）→ 开机自动恢复后四格全绿、受试者条显示 `P001 · Test Subject · P001-V01`、按钮亮起 All inputs ready → 录制 140.4 秒：头部带受试者标识，心率卡片显示 41.8% HRmax（按受试者年龄 36 估算 184 bpm）；Device status 5 行全绿；二次确认停止。落盘核验：目录名带协议编号 `OpenWearables_Recording_P001-V01-R01_…`；session.json 含完整 participant/visit/recording 元数据（participant 含 `estimated_hrmax_bpm: 184`）；`state=completed`、`write_failed=false`；ElasTech 20.0Hz n=2809、ACC 203.4Hz n=28512、ECG 130.5Hz n=18250、HR 1Hz n=141，全部零断档；WAV 26.6MB 完整；注册表 `recordings: 1` 编号正确占用。
+
+**遗留问题（记录在案，未改代码）**：用户 19:56 自行试录的一段（即"没连腰带也能录"的现场证据，expected_inputs 仅 polar+audio）结束状态为 `completed_with_errors`，错误为左耳 `SD stop unconfirmed`（5 秒超时）。Polar 三流数据完整，但耳机 SD 停止确认在个别连接状态下可能超时；下次长采验收时重点观察，必要时放宽 stop 超时或加重试。
+
+**验证产物清理**：本次创建的测试受试者 P001 保留在 App 注册表中（后续台架测试直接复用，不要用于正式受试者数据）；三段测试录制目录（19:26、19:49、19:56 无受试者、22:17 P001）留在手机外部存储，由用户决定是否导出/删除。
+
 ### 2026-12-05 全屏设备预检与采集中控台（模拟验收完成，真实联合验收待做）
 
 - **启动已拆成“预备”和“正式提交”。** 打开开始录制页后立即并行准备所需输入，3-2-1 倒计时同时运行；只有倒计时结束、预备完成且清单全部就绪才提交。`就绪后立即开始` 只跳过倒计时，不能跳过设备全绿条件。
