@@ -11,6 +11,7 @@ import 'package:open_wearable/widgets/fota/fota_slots_page.dart';
 import 'package:open_wearable/widgets/fota/fota_warning_page.dart';
 import 'package:open_wearable/widgets/home_page.dart';
 import 'package:open_wearable/widgets/logging/log_files_screen.dart';
+import 'package:open_wearable/widgets/sensors/sensor_page.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_all_recordings_page.dart';
 import 'package:open_wearable/widgets/settings/connectors_page.dart';
 import 'package:open_wearable/widgets/settings/general_settings_page.dart';
@@ -121,6 +122,11 @@ final GoRouter router = GoRouter(
       path: '/connect-devices',
       name: 'connect-devices',
       builder: (context, state) => const ConnectDevicesPage(),
+    ),
+    GoRoute(
+      path: '/sensors',
+      name: 'sensors',
+      builder: (context, state) => const SensorPage(),
     ),
     GoRoute(
       path: elastechDevicePath,

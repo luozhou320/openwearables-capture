@@ -15,8 +15,10 @@ Future<Directory> _getAppRecordingsDirectory() async {
   final dirPath = '${appDocDir.path}/Recordings';
   final dir = Directory(dirPath);
 
-  if (!await dir.exists()) {
-    await dir.create(recursive: true);
+  // Sync stat/create: this path runs right before a sync listSync() anyway,
+  // and keeping it microtask-only lets widget tests drive the refresh flow.
+  if (!dir.existsSync()) {
+    dir.createSync(recursive: true);
   }
 
   return dir;
@@ -61,7 +63,7 @@ Future<String?> pickRecordingDirectory({String? recordingId}) async {
 
 Future<List<LocalRecorderRecordingFolder>> listRecordingFolders() async {
   final root = await _getRecordingsRootDirectory();
-  if (root == null || !await root.exists()) {
+  if (root == null || !root.existsSync()) {
     return <LocalRecorderRecordingFolder>[];
   }
 

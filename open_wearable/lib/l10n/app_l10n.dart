@@ -28,6 +28,17 @@ class AppL10n {
     'Devices': '设备',
     'Sensors': '传感器',
     'Settings': '设置',
+    'Capture': '采集',
+    'Data': '数据',
+    'Audio input': '音频输入',
+    'connected': '台已连接',
+    'All inputs ready': '所有输入已就绪',
+    'Waiting for inputs': '等待输入设备',
+    'Connect a device or enable the demo to begin': '请连接设备或开启演示回放',
+    'Start recording': '开始采集',
+    'Sensor configuration & live data': '传感器配置与实时数据',
+    'Configure sensors, inspect waveforms, advanced recorder':
+        '配置传感器、查看波形、使用高级录制页',
     'Manage devices': '管理设备',
     'How the OpenWearables App Works': '使用流程',
     'Typical workflow: connect devices, configure sensors, validate signal quality, then record.':

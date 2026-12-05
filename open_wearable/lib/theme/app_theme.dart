@@ -6,6 +6,46 @@ class AppTheme {
   static const Color _lightBackground = Color(0xFFF4F7FB);
   static const Color _darkBackground = Color(0xFF0B1117);
 
+  /// Dark-instrument design language (DJI Mimo inspired). One accent per
+  /// meaning: green = ready, yellow = warning/selected, red = record/stop,
+  /// blue = selection/checkmark. Everything else is monochrome.
+  static const Color instrumentBackground = Color(0xFF0B0E11);
+  static const Color instrumentSurface = Color(0xFF15191E);
+  static const Color instrumentSurfaceHigh = Color(0xFF1E242B);
+  static const Color instrumentOutline = Color(0xFF2A3138);
+  static const Color instrumentText = Color(0xFFF5F7FA);
+  static const Color instrumentTextSecondary = Color(0xFF9AA3AD);
+  static const Color instrumentReady = Color(0xFF34C759);
+  static const Color instrumentWarning = Color(0xFFFFD60A);
+  static const Color instrumentRecord = Color(0xFFFF453A);
+  static const Color instrumentSelect = Color(0xFF0A84FF);
+
+  static ThemeData instrumentTheme() {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: instrumentSelect,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: instrumentSelect,
+      onPrimary: Colors.white,
+      secondary: instrumentReady,
+      onSecondary: Colors.black,
+      surface: instrumentSurface,
+      onSurface: instrumentText,
+      onSurfaceVariant: instrumentTextSecondary,
+      error: instrumentRecord,
+      onError: Colors.white,
+      outline: instrumentOutline,
+      outlineVariant: instrumentOutline,
+      surfaceContainerHighest: instrumentSurfaceHigh,
+      surfaceTint: Colors.transparent,
+    );
+
+    return _buildTheme(
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: instrumentBackground,
+    );
+  }
+
   static ThemeData lightTheme() {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: _brand,

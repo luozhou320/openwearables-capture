@@ -1082,9 +1082,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         ),
       ),
       builder: (context) => PlatformTheme(
-        materialLightTheme: AppTheme.lightTheme(),
-        materialDarkTheme: AppTheme.darkTheme(),
-        themeMode: ThemeMode.light,
+        materialLightTheme: AppTheme.instrumentTheme(),
+        materialDarkTheme: AppTheme.instrumentTheme(),
+        themeMode: ThemeMode.dark,
         builder: (context) => ValueListenableBuilder<Locale>(
           valueListenable: AppLocaleSettings.localeListenable,
           builder: (context, locale, _) => GlobalAppBannerOverlay(

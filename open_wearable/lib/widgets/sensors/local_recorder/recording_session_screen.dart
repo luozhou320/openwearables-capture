@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/models/capture_device_readiness.dart';
 import 'package:open_wearable/models/polar_heart_rate_stats.dart';
+import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/capture_timer_controller.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
@@ -240,7 +241,7 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
       canPop: false,
       child: Scaffold(
         key: const Key('recording-session-screen'),
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: AppTheme.instrumentBackground,
         body: SafeArea(
           child: _recording ? _buildRecording(context) : _buildStartup(context),
         ),
@@ -1029,12 +1030,6 @@ class _InlineError extends StatelessWidget {
   }
 }
 
-Color _readyColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF81C784)
-        : const Color(0xFF2E7D32);
+Color _readyColor(BuildContext context) => AppTheme.instrumentReady;
 
-Color _warningColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFFFFB74D)
-        : const Color(0xFF8A5700);
+Color _warningColor(BuildContext context) => AppTheme.instrumentWarning;

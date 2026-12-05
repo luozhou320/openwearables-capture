@@ -1,0 +1,540 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:logger/logger.dart';
+import 'package:open_wearable/l10n/app_l10n.dart';
+import 'package:open_wearable/theme/app_theme.dart';
+import 'package:open_wearable/view_models/label_group_provider.dart';
+import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
+import 'package:open_wearable/view_models/wearables_provider.dart';
+import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
+import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_files.dart';
+import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_storage.dart';
+import 'package:open_wearable/widgets/sensors/local_recorder/recording_session_screen.dart';
+import 'package:open_wearable/widgets/settings/research_participant_dialog.dart';
+import 'package:provider/provider.dart';
+
+final _logger = Logger();
+
+/// Readiness wall: participant bar, a live tile per input, and one dominant
+/// start action that only lights up when every required input is ready.
+class CaptureHomePage extends StatefulWidget {
+  const CaptureHomePage({super.key});
+
+  @override
+  State<CaptureHomePage> createState() => _CaptureHomePageState();
+}
+
+class _CaptureHomePageState extends State<CaptureHomePage> {
+  static const int _startCountdownTotalSeconds = 3;
+
+  bool _replayDemo = false;
+  bool _isStartingRecording = false;
+  bool _isCountdownOpen = false;
+
+  bool get _isBusy => _isStartingRecording || _isCountdownOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final recorder = context.watch<SensorRecorderProvider>();
+    final wearables = context.watch<WearablesProvider>();
+    if (recorder.isRecording) _replayDemo = recorder.isDemoSession;
+
+    final belt = recorder.elastechBleInput;
+    final beltConnected = belt?.connected == true && belt?.notificationReady == true;
+    final polar = recorder.polarSdk;
+    final audioEnabled = recorder.isAudioInputEnabled;
+    final earableCount = wearables.wearables.length;
+
+    final participant = recorder.participants.selectedProfile;
+    final visit = recorder.participants.activeVisit;
+    final hasInputs = earableCount > 0 ||
+        beltConnected ||
+        polar.connected ||
+        audioEnabled ||
+        _replayDemo;
+    final canStart = hasInputs &&
+        !recorder.isRecordingLocked &&
+        !_isBusy &&
+        (_replayDemo ||
+            (belt?.connecting != true &&
+                !recorder.isParticipantChangePending &&
+                (participant == null || visit != null)));
+
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 140),
+        children: [
+          Text(
+            context.tr('Capture'),
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+          const SizedBox(height: 16),
+          _ParticipantBar(
+            participantLabel: participant == null
+                ? null
+                : '${participant.id} · ${participant.name}',
+            visitLabel: visit?.id,
+            locked: recorder.isRecordingLocked || _isBusy,
+            onTap: () => showResearchParticipantDialog(context, recorder),
+          ),
+          const SizedBox(height: 20),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.5,
+            children: [
+              _DeviceTile(
+                icon: Icons.headphones_outlined,
+                name: 'OpenEarable',
+                value: earableCount > 0 ? '$earableCount' : '--',
+                unit: earableCount > 0 ? context.tr('connected') : null,
+                state: earableCount > 0
+                    ? _TileState.ready
+                    : _TileState.idle,
+                onTap: () => context.push('/connect-devices'),
+              ),
+              ListenableBuilder(
+                listenable: polar,
+                builder: (context, _) => _DeviceTile(
+                  icon: Icons.monitor_heart_outlined,
+                  name: 'Polar H10',
+                  value: polar.connected ? '${polar.bpm ?? '--'}' : '--',
+                  unit: polar.connected ? 'bpm' : null,
+                  state: !polar.connected
+                      ? (polar.connecting || polar.reconnecting
+                          ? _TileState.pending
+                          : _TileState.idle)
+                      : (polar.bpm != null ? _TileState.ready : _TileState.pending),
+                  onTap: () => context.push(polarH10DevicePath),
+                ),
+              ),
+              if (belt != null)
+                ListenableBuilder(
+                  listenable: belt,
+                  builder: (context, _) => _DeviceTile(
+                    icon: Icons.air,
+                    name: 'ElasTech',
+                    value: belt.connected
+                        ? (belt.notificationReady
+                            ? context.tr('Receiving')
+                            : context.tr('Preparing data…'))
+                        : '--',
+                    state: belt.connected
+                        ? (belt.notificationReady
+                            ? _TileState.ready
+                            : _TileState.pending)
+                        : (belt.connecting ? _TileState.pending : _TileState.idle),
+                    onTap: () => context.push(elastechDevicePath),
+                  ),
+                ),
+              _DeviceTile(
+                icon: Icons.mic_none_outlined,
+                name: context.tr('Audio input'),
+                value: audioEnabled
+                    ? context.tr('On')
+                    : context.tr('Off'),
+                unit: audioEnabled
+                    ? (recorder.appliedAudioInputSource?.label ??
+                        recorder.selectedAudioInputSource?.label)
+                    : null,
+                state: audioEnabled ? _TileState.ready : _TileState.idle,
+                onTap: () => context.push('/sensors'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(context.tr('Demo replay')),
+            subtitle: Text(
+              context.tr('Test the dashboard and export without hardware.'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            value: _replayDemo,
+            onChanged: recorder.isRecordingLocked || _isBusy
+                ? null
+                : (value) => setState(() => _replayDemo = value),
+          ),
+          const SizedBox(height: 24),
+          Center(
+            child: _StartButton(
+              enabled: canStart,
+              recording: recorder.isRecording,
+              onPressed: () => _openStartCountdown(recorder),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: Text(
+              recorder.isRecording
+                  ? context.tr('Recording in progress')
+                  : canStart
+                      ? context.tr('All inputs ready')
+                      : context.tr(_missingHint(
+                          participantSelected: participant != null,
+                          visitStarted: visit != null,
+                          hasInputs: hasInputs,
+                        )),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _missingHint({
+    required bool participantSelected,
+    required bool visitStarted,
+    required bool hasInputs,
+  }) {
+    if (participantSelected && !visitStarted) {
+      return 'Start or resume a visit';
+    }
+    if (!hasInputs) {
+      return 'Connect a device or enable the demo to begin';
+    }
+    return 'Waiting for inputs';
+  }
+
+  Future<void> _openStartCountdown(SensorRecorderProvider recorder) async {
+    if (_isStartingRecording || _isCountdownOpen || recorder.isRecording) {
+      return;
+    }
+    final participant = recorder.participants.selectedProfile;
+    final visit = recorder.participants.activeVisit;
+    final participantSummary = participant == null
+        ? null
+        : visit == null
+            ? '${participant.id} · ${participant.name}'
+            : '${participant.id} · ${participant.name} · ${visit.id}';
+    final labelGroupName =
+        context.read<LabelGroupProvider>().selectedLabelGroup?.name;
+    final belt = recorder.elastechBleInput;
+    final captureElasTech = !_replayDemo &&
+        belt?.connected == true &&
+        belt?.notificationReady == true;
+
+    setState(() => _isCountdownOpen = true);
+    try {
+      await showRecordingSessionScreen(
+        context: context,
+        totalSeconds: _startCountdownTotalSeconds,
+        participantSummary: participantSummary,
+        labelGroupName: labelGroupName,
+        isDemo: _replayDemo,
+        onPrepareRecording: () => recorder.prepareRecording(
+          captureElasTechBle: captureElasTech,
+          replayDemo: _replayDemo,
+        ),
+        onCommitRecording: () => _commitRecording(
+          recorder,
+          captureElasTech: captureElasTech,
+        ),
+        onStopRecording: () => _stopRecording(recorder),
+      );
+    } finally {
+      if (mounted) setState(() => _isCountdownOpen = false);
+    }
+  }
+
+  Future<void> _commitRecording(
+    SensorRecorderProvider recorder, {
+    required bool captureElasTech,
+  }) async {
+    if (_isStartingRecording) return;
+    final visit = _replayDemo ? null : recorder.participants.activeVisit;
+    setState(() => _isStartingRecording = true);
+    try {
+      final dir = await pickRecordingDirectory(
+        recordingId: visit?.nextRecordingId,
+      );
+      if (dir == null) {
+        throw StateError('Could not create a recording directory.');
+      }
+      if (!await Files.isDirectoryEmpty(dir)) {
+        if (!mounted) return;
+        final proceed = await _confirmOverwrite(context, dir);
+        if (!proceed) return;
+      }
+      if (!_replayDemo && visit != recorder.participants.activeVisit) {
+        throw StateError('The active visit changed. Start recording again.');
+      }
+      await recorder.startRecording(
+        dir,
+        captureElasTechBle: captureElasTech,
+        replayDemo: _replayDemo,
+      );
+    } catch (error) {
+      _logger.e('Error starting recording: $error');
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _isStartingRecording = false);
+    }
+  }
+
+  Future<void> _stopRecording(SensorRecorderProvider recorder) async {
+    try {
+      await recorder.stopRecording(false);
+    } catch (error) {
+      _logger.e('Error stopping recording: $error');
+      rethrow;
+    }
+  }
+
+  Future<bool> _confirmOverwrite(BuildContext context, String dirPath) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(dialogContext.tr('Directory not empty')),
+            content: Text(
+              dialogContext.trFormat(
+                'The folder "{name}" already contains files. Overwrite them?',
+                {'name': dirPath.split(Platform.pathSeparator).last},
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(dialogContext.tr('Cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(dialogContext.tr('Overwrite')),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+}
+
+enum _TileState { idle, pending, ready }
+
+class _DeviceTile extends StatelessWidget {
+  const _DeviceTile({
+    required this.icon,
+    required this.name,
+    required this.value,
+    required this.state,
+    this.unit,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String name;
+  final String value;
+  final String? unit;
+  final _TileState state;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final stateColor = switch (state) {
+      _TileState.ready => AppTheme.instrumentReady,
+      _TileState.pending => AppTheme.instrumentWarning,
+      _TileState.idle => colors.onSurfaceVariant,
+    };
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 18, color: colors.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: stateColor,
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+              ),
+              if (unit != null)
+                Text(
+                  unit!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ParticipantBar extends StatelessWidget {
+  const _ParticipantBar({
+    required this.participantLabel,
+    required this.visitLabel,
+    required this.locked,
+    required this.onTap,
+  });
+
+  final String? participantLabel;
+  final String? visitLabel;
+  final bool locked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: locked ? null : onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.badge_outlined, color: colors.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      participantLabel ?? context.tr('Select participant'),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    if (visitLabel != null)
+                      Text(
+                        visitLabel!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The single dominant action of the screen, mirroring the DJI record
+/// button: a large ring that only lights up green when every input is ready.
+class _StartButton extends StatelessWidget {
+  const _StartButton({
+    required this.enabled,
+    required this.recording,
+    required this.onPressed,
+  });
+
+  final bool enabled;
+  final bool recording;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ringColor = recording
+        ? AppTheme.instrumentRecord
+        : enabled
+            ? AppTheme.instrumentReady
+            : colors.outlineVariant;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: context.tr('Start recording'),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: enabled ? onPressed : null,
+        child: Container(
+          width: 108,
+          height: 108,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: ringColor, width: 4),
+          ),
+          child: Center(
+            child: Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: recording
+                    ? AppTheme.instrumentRecord
+                    : enabled
+                        ? AppTheme.instrumentReady
+                        : colors.surfaceContainerHighest,
+              ),
+              child: Icon(
+                recording ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                size: 40,
+                color: enabled || recording
+                    ? Colors.white
+                    : colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -10,6 +10,7 @@ plugins {
 // Works long enough for us:  2100000000 / (60*24 * 365) = 3995.433789954338 years
 def customVersionCode = (int)(((new Date().getTime() / 1000) - 1749360556) / 60)
 def h10SideBySide = providers.environmentVariable("OPENWEARABLES_H10_SIDE_BY_SIDE").orNull == "1"
+def redesignSideBySide = providers.environmentVariable("OPENWEARABLES_REDESIGN_SIDE_BY_SIDE").orNull == "1"
 
 android {
     namespace = "edu.kit.teco.openWearable"
@@ -36,9 +37,12 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix h10SideBySide ? ".research.h10" : ".research"
+            applicationIdSuffix redesignSideBySide ? ".research.redesign" : (h10SideBySide ? ".research.h10" : ".research")
             if (h10SideBySide) {
                 manifestPlaceholders["openWearablesLabel"] = "OpenWearables H10"
+            }
+            if (redesignSideBySide) {
+                manifestPlaceholders["openWearablesLabel"] = "OW 采集新版"
             }
         }
         release {
