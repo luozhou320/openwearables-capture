@@ -51,6 +51,18 @@
 
 **仍未验收**：长采（>30 分钟）、锁屏稳定性、采集中拔 DJI 的黄警与断流警告真机表现、SD 卡内容回收核对；跨设备同步精度结论不变（`hardware_shared_clock=false`、`cross_device_accuracy_us=null`）。
 
+### 2026-12-05 深夜③：真实采集硬性门控 + Live Data 独立 dock 页（提交 426bffd）
+
+用户明确要求：**2 只 OpenEarable + ElasTech + Polar H10 + DJI Mic 缺一不可，且未录入受试者不允许开始录制**。此前门控只检查"已连接的设备是否就绪"，腰带缺席时会被静默跳过；无受试者的台架录制也被允许（当天上午两段验证录制就是无受试者跑的）。
+
+- **`lib/models/required_capture_inputs.dart`（新）**：协议判定集中一处——`missingDevices()` 返回缺少项（`OpenEarable ×2` / `ElasTech` / `Polar H10` / `Audio input`，音频要求"已选源且源在场"）；`participantReady()` 要求已选受试者且有活动访视。演示回放是唯一豁免路径（合成数据有明确标记）。
+- **两个开始入口共用同一判定**：就绪墙（capture_home_page）和 Sensors→Recorder 页（local_recorder_view）。就绪墙按钮置灰时逐项列出原因，优先级：缺少设备（`Missing: ElasTech · Polar H10`）→ 未选受试者 → 未开访视。`recording_controls.dart` 里另有一个直连 startRecording 的旧按钮，全工程无引用（死代码），未动。
+- **Live Data 从 Sensors 页签抽出为 dock 第 2 个目的地**：Capture | Live Data | Data | Settings。新 `LiveDataPage` 直接内嵌 `SensorValuesPage`（自持 SensorDataProvider）；Sensors 页只剩 Configure/Recorder 两个页签，Apply Profiles 后经全局 `captureShellTabRequest` 通知外壳切到 Live Data 并 pop 返回。旧入口 `HomePage` 的 legacy 索引 3 现在映射到 Settings=3。
+- **顺带修正**：recorder 的 `elastechBleInput` getter 原先非 Android 一律返回 null，连显式注入的实例也拿不到（测试主机上腰带永远"缺席"）；改为仅在需要懒创建时限定 Android，注入实例全平台可见。
+- **测试**：新增"全设备在线但无受试者仍被拦→选受试者未开访视仍被拦→开访视后放行"全链路用例（`_GatedRecorder` 子类直塞注册表、`_FakeEarable` 假耳机×2、假音频平台含 DJI 源）；壳层断言 4 页签与新索引；live capture 测试改挂 `LiveDataPage`。注意 ElasTech `acceptEvent` 的 `connection_state:2` 会启动 250ms 遥测定时器，测试结尾需冲掉。**全量 299 项通过，analyze 0 error/warning。**
+- **真机验证**（ElasTech 与 Polar 均不在场、无受试者）：就绪墙两格灰显、按钮置灰、提示 `Missing: ElasTech · Polar H10`，点击无反应；dock 出现 Live Data，打开即见左耳加速度/陀螺仪/磁力计实时波形。APK SHA-256 `7ba9db9916a75204d69beb9561a5bcb9ecebc06ace6c5ea5bc42801e92e9f9c4`，已装并存包。
+- **注意**：门控变严后，此前"无受试者台架短录"流程不再可行——验证采集必须先建受试者并开访视（或开演示回放）。
+
 ### 2026-12-05 全屏设备预检与采集中控台（模拟验收完成，真实联合验收待做）
 
 - **启动已拆成“预备”和“正式提交”。** 打开开始录制页后立即并行准备所需输入，3-2-1 倒计时同时运行；只有倒计时结束、预备完成且清单全部就绪才提交。`就绪后立即开始` 只跳过倒计时，不能跳过设备全绿条件。
