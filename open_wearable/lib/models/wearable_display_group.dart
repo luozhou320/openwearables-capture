@@ -471,13 +471,14 @@ String _normalizedStereoName(String name) {
 }
 
 bool _firmwareVersionsAreCompatible(_StereoMetadata a, _StereoMetadata b) {
-  // If both devices expose firmware capabilities, we only allow combining when
-  // both versions are readable and exactly match.
+  // Only a genuine mismatch (both versions readable and different) splits the
+  // pair. A transient read failure/timeout returns null and must not split —
+  // otherwise one slow BLE moment permanently separates the stereo pair.
   if (a.hasFirmwareCapability && b.hasFirmwareCapability) {
     final normalizedA = _normalizeFirmwareVersion(a.firmwareVersion);
     final normalizedB = _normalizeFirmwareVersion(b.firmwareVersion);
     if (normalizedA == null || normalizedB == null) {
-      return false;
+      return true;
     }
     return normalizedA == normalizedB;
   }
@@ -507,9 +508,28 @@ Future<String?> _readFirmwareVersion(Wearable wearable) {
   }
 
   final capability = wearable.requireCapability<DeviceFirmwareVersion>();
-  return _firmwareVersionFutureCache[capability] ??= capability
-      .readDeviceFirmwareVersion()
-      .timeout(const Duration(seconds: 2))
-      .then(_normalizeFirmwareVersion)
-      .catchError((_) => null);
+  final cached = _firmwareVersionFutureCache[capability];
+  if (cached != null) {
+    return cached;
+  }
+
+  // Cache only successful reads; a transient BLE timeout must be retried on
+  // the next rebuild instead of being remembered for the wearable's lifetime.
+  Future<String?> read;
+  try {
+    read = capability
+        .readDeviceFirmwareVersion()
+        .timeout(const Duration(seconds: 2))
+        .then(_normalizeFirmwareVersion)
+        .catchError((_) => null);
+  } catch (_) {
+    // Some implementations throw synchronously; treat like a failed read.
+    return Future<String?>.value(null);
+  }
+  return read.then((version) {
+    if (version != null) {
+      _firmwareVersionFutureCache[capability] = Future<String?>.value(version);
+    }
+    return version;
+  });
 }

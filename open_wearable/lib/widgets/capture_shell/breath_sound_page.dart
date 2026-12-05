@@ -44,7 +44,7 @@ class _BreathSoundPageState extends State<BreathSoundPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('Breath sound'))),
+      appBar: AppBar(title: Text(context.tr('Connect Devices'))),
       body: SafeArea(
         bottom: false,
         child: ListView(

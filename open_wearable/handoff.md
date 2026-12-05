@@ -82,6 +82,16 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-05 深夜⑥：双耳合并配置回归修复 + 四磁贴页标题统一 Connect Devices
+
+用户发现 Sensor settings 页里两只耳机又拆成两行独立设置（要求左右耳永远一起配），且四个磁贴页标题要统一为 Connect Devices。整改如下：
+
+- **根因**：分组合并对（`wearable_display_group.dart`）的三个关卡里，位置（L/R）和名称都读对了，卡在固件版本——`_firmwareVersionsAreCompatible` 只要有一侧读出版本为 null（读取失败/超时）就判"不兼容"，耳机对拆成两行；且失败结果被 `_firmwareVersionFutureCache`（Expando）永久缓存，一次瞬时 BLE 超时后该耳机实例终身不再合并。logcat 证实固件读取本身会超时（`TimeoutException after 4 seconds`）。
+- **修复**：①兼容判断改为"只有两只都读出且归一化后确实不同才拆分"，任一侧读不出（null）视为兼容；②固件读缓存只记成功结果，失败下次重建时重试；③同步抛异常的实现也被 try/catch 兜住。真实固件不匹配（如 2.3.3 vs 2.3.5）仍会拆分成两行，保留原有安全语义。
+- **标题统一**：ElasTech、Polar H10、Breath sound 三个磁贴页 AppBar 标题统一为 `Connect Devices`（卡片内设备名不变）。
+- **测试**：新增 `test/models/wearable_display_group_test.dart` 4 项（固件读不出不拆、两侧都读不出不拆、真实不匹配才拆、同版本含 v 前缀归一化合并）；全量 304 项通过，analyze 0 error/warning。
+- **真机验证（无线 adb uiautomator）**：Sensor settings 页恢复一行合并对 `OpenEarable-0AD3 L+R · Settings are applied to both paired devices.` + 六个传感器行 + 一个 Apply Profiles；ElasTech/Polar/Breath sound 三页 AppBar 均显示 `Connect Devices`。APK SHA-256 `2fbc80cfd52d7a2eaa9f574c558bb68e268f5aa67a67c3094d7913c3b3ebbd2d`，已装并存包。
+
 ### 2026-12-05 深夜⑤（修改 1）：OpenEarable／Polar H10／ElasTech 三类蓝牙设备统一连接操作
 
 用户要求三类蓝牙设备"点进去之后的连接操作逻辑相同"：ElasTech 和 Polar 是一键 Connect（自动扫+连），OpenEarable 当时还是 Scan+手动从列表挑，不统一。整改后三台设备各自的连接页都用同一套动作词汇，不做聚合页：

@@ -74,7 +74,7 @@ class ElasTechDevicePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final ble = context.read<SensorRecorderProvider>().elastechBleInput;
     return _CaptureDevicePage(
-      title: 'ElasTech',
+      title: 'Connect Devices',
       children: [
         const ElasTechConnectionCard(),
         if (ble != null) ...[
@@ -155,7 +155,7 @@ class PolarH10DevicePage extends StatelessWidget {
     );
 
     return _CaptureDevicePage(
-      title: 'Polar H10',
+      title: 'Connect Devices',
       children: [
         const PolarConnectionCard(),
         const SizedBox(height: SensorPageSpacing.sectionGap),
@@ -227,8 +227,10 @@ class _DeviceControlCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.tr(title),
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                context.tr(title),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               for (final child in children)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
