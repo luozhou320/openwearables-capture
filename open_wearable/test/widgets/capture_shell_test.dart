@@ -7,12 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_earable_flutter/open_earable_flutter.dart';
 import 'package:open_wearable/models/app_locale_settings.dart';
 import 'package:open_wearable/models/audio_input_source.dart';
-import 'package:open_wearable/models/capture_device_readiness.dart';
 import 'package:open_wearable/models/elastech_ble_diagnostic.dart';
 import 'package:open_wearable/models/research_participant_registry.dart';
 import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/audio_input_controller.dart';
 import 'package:open_wearable/view_models/capture_timer_controller.dart';
+import 'package:open_wearable/view_models/event_mark_provider.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
@@ -21,6 +21,7 @@ import 'package:open_wearable/widgets/capture_shell/capture_shell_page.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_models.dart';
 import 'package:open_wearable/widgets/sensors/values/sensor_values_page.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeAudioInputPlatform implements AudioInputPlatform {
   List<AudioInputSource> sources = const [
@@ -110,42 +111,6 @@ class _GatedRecorder extends SensorRecorderProvider {
   bool get isParticipantChangePending => false;
 }
 
-/// Recorder with a controllable recording flag for the dock's
-/// recording-return button: no hardware, no files, just session state.
-class _CockpitRecorder extends SensorRecorderProvider {
-  bool _recording = false;
-
-  void setRecording(bool value) {
-    _recording = value;
-    notifyListeners();
-  }
-
-  @override
-  bool get isRecording => _recording;
-
-  @override
-  DateTime? get recordingStart =>
-      _recording ? DateTime.fromMillisecondsSinceEpoch(0) : null;
-
-  @override
-  Duration? get sessionElapsed =>
-      _recording ? const Duration(seconds: 5) : null;
-
-  @override
-  List<CaptureDeviceReadiness> get deviceReadiness => const [];
-
-  @override
-  List<CaptureDeviceReadiness> get liveDeviceHealth => const [];
-
-  @override
-  Future<void> recordSessionMark(String markId) async {}
-
-  @override
-  Future<void> stopRecording(bool turnOffMic) async {
-    setRecording(false);
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -155,6 +120,7 @@ void main() {
   late Directory storageRoot;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     storageRoot = await Directory.systemTemp.createTemp('capture_shell_test_');
     messenger.setMockMethodCallHandler(pathChannel, (call) async {
       // RecordingsPage lists folders on init; give it a real empty sandbox.
@@ -193,6 +159,7 @@ void main() {
           ChangeNotifierProvider<CaptureTimerController>.value(value: timer),
           ChangeNotifierProvider(create: (_) => LabelProvider(null)),
           ChangeNotifierProvider(create: (_) => LabelGroupProvider()),
+          ChangeNotifierProvider(create: (_) => EventMarkProvider()),
         ],
         child: MaterialApp(
           locale: AppLocaleSettings.chinese,
@@ -221,11 +188,6 @@ void main() {
     expect(find.byKey(const Key('capture-shell-tab-livedata')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-data')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-settings')), findsOneWidget);
-    // The dock's trailing slot stays empty while nothing is recording.
-    expect(
-      find.byKey(const Key('capture-shell-recording-return')),
-      findsNothing,
-    );
     expect(shellStack(tester).index, 0);
 
     await tester.tap(find.byKey(const Key('capture-shell-tab-livedata')));
@@ -240,61 +202,6 @@ void main() {
     await tester.tap(find.byKey(const Key('capture-shell-tab-settings')));
     await tester.pump();
     expect(shellStack(tester).index, 3);
-  });
-
-  testWidgets(
-      'recording return button appears only while recording and reopens '
-      'the cockpit without a new countdown', (tester) async {
-    final recorder = _CockpitRecorder();
-    await pumpShell(tester, recorder: recorder);
-    expect(
-      find.byKey(const Key('capture-shell-recording-return')),
-      findsNothing,
-      reason: 'Idle dock must not show the return button.',
-    );
-
-    recorder.setRecording(true);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(
-      find.byKey(const Key('capture-shell-recording-return')),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(const Key('capture-shell-recording-return')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(
-      find.byKey(const Key('recording-session-screen')),
-      findsOneWidget,
-    );
-    expect(find.text('正在录制'), findsOneWidget);
-    expect(
-      find.text('准备采集'),
-      findsNothing,
-      reason: 'Resuming must skip the countdown/preparation flow.',
-    );
-
-    // Minimize returns to the shell; the session (and the button) persist.
-    await tester.tap(find.byKey(const Key('cockpit-minimize')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const Key('recording-session-screen')), findsNothing);
-    expect(recorder.isRecording, isTrue);
-    expect(
-      find.byKey(const Key('capture-shell-recording-return')),
-      findsOneWidget,
-    );
-
-    // Stopping hides the button again.
-    recorder.setRecording(false);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(
-      find.byKey(const Key('capture-shell-recording-return')),
-      findsNothing,
-    );
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('selecting the Data tab refreshes recordings created later',

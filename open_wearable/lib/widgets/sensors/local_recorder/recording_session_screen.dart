@@ -8,6 +8,7 @@ import 'package:open_wearable/models/capture_device_readiness.dart';
 import 'package:open_wearable/models/polar_heart_rate_stats.dart';
 import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/capture_timer_controller.dart';
+import 'package:open_wearable/view_models/event_mark_provider.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
@@ -33,9 +34,9 @@ Future<void> showRecordingSessionScreen({
   bool isDemo = false,
   bool resumeRecording = false,
 }) {
-  // Genie signal: true while the route should collapse into / grow out of
-  // the dock's recording-return button (bottom-right); false for a plain
-  // fade (startup, cancel, stop). Minimize/stop flip it before popping.
+  // Genie signal: true while the route should collapse toward / grow back
+  // from the Capture wall's big red return button (bottom-center); false for
+  // a plain fade (startup, cancel, stop). Minimize/stop flip it before pop.
   final minimizeToDock = ValueNotifier<bool>(resumeRecording);
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return showGeneralDialog<void>(
@@ -72,7 +73,7 @@ Future<void> showRecordingSessionScreen({
             );
           }
           // Genie-style: decelerate while arriving, accelerate while
-          // leaving, toward the dock corner. Transform/opacity only.
+          // leaving, toward the wall's return button. Transform/opacity only.
           final curved = CurvedAnimation(
             parent: animation,
             curve: Curves.easeOutCubic,
@@ -82,7 +83,7 @@ Future<void> showRecordingSessionScreen({
             opacity: curved,
             child: ScaleTransition(
               scale: Tween<double>(begin: 0.15, end: 1).animate(curved),
-              alignment: const Alignment(0.9, 1),
+              alignment: const Alignment(0, 1),
               child: child,
             ),
           );
@@ -92,13 +93,13 @@ Future<void> showRecordingSessionScreen({
   );
 }
 
-/// Module-level guard so the wall button and the dock button can never open
-/// two cockpit routes on top of each other.
+/// Module-level guard so a double tap can never open two cockpit routes on
+/// top of each other.
 bool _cockpitRouteOpen = false;
 
 /// Reopens the full-screen cockpit of the already-running session — no
-/// countdown, no preparation, no second commit. Shared by the Capture wall's
-/// red button and the dock's recording-return button.
+/// countdown, no preparation, no second commit. Invoked by the Capture
+/// wall's big red button while a session is live.
 Future<void> resumeRecordingCockpit(
   BuildContext context,
   SensorRecorderProvider recorder,
@@ -1261,15 +1262,17 @@ class _ProtocolTimer extends StatelessWidget {
     );
   }
 
-  /// Active target-HR hold: progress toward the 4–6 min maintenance window.
+  /// Active target-HR hold: a timeline with the 4–6 min maintenance window
+  /// highlighted, tick marks at 4 and 6 min, and a playhead at "now".
   Widget _buildActiveTarget(BuildContext context, Duration elapsed) {
     final theme = Theme.of(context);
     const windowStart = Duration(minutes: 4);
     const windowEnd = Duration(minutes: 6);
-    final progress =
-        (elapsed.inMilliseconds / windowEnd.inMilliseconds).clamp(0.0, 1.0);
+    const axisEnd = Duration(minutes: 7);
     final inWindow = elapsed >= windowStart && elapsed < windowEnd;
     final complete = elapsed >= windowEnd;
+    final accent =
+        inWindow || complete ? _readyColor(context) : _warningColor(context);
     final guidance = complete
         ? context.tr('6 min reached — hold complete')
         : inWindow
@@ -1299,16 +1302,19 @@ class _ProtocolTimer extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        const SizedBox(height: 8),
-        LinearProgressIndicator(
-          value: progress,
-          minHeight: 6,
-          borderRadius: BorderRadius.circular(3),
-          color: inWindow || complete
-              ? _readyColor(context)
-              : _warningColor(context),
+        const SizedBox(height: 10),
+        _SegmentTimeline(
+          key: const Key('segment-timeline'),
+          elapsed: elapsed,
+          total: axisEnd,
+          accent: accent,
+          window: (windowStart, windowEnd),
+          ticks: const [
+            (at: windowStart, minute: 4),
+            (at: windowEnd, minute: 6),
+          ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Text(
           guidance,
           textAlign: TextAlign.center,
@@ -1326,7 +1332,8 @@ class _ProtocolTimer extends StatelessWidget {
     );
   }
 
-  /// Active recovery: elapsed plus the 5/10/15 min check marks.
+  /// Active recovery: a timeline to 15+ min with ticks at 5/10/15 — the
+  /// same marks the protocol asks for, at their real positions in time.
   Widget _buildActiveRecovery(BuildContext context, Duration elapsed) {
     final theme = Theme.of(context);
     final milestones = CaptureTimerSegmentKind.recovery.milestones;
@@ -1351,25 +1358,18 @@ class _ProtocolTimer extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            for (var i = 0; i < milestones.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: _RecoveryMilestoneChip(
-                  minute: milestones[i],
-                  reached: nextIndex == -1 || i < nextIndex,
-                  isNext: i == nextIndex,
-                  remaining: i == nextIndex
-                      ? Duration(minutes: milestones[i]) - elapsed
-                      : null,
-                ),
-              ),
-            ],
+        const SizedBox(height: 10),
+        _SegmentTimeline(
+          key: const Key('segment-timeline'),
+          elapsed: elapsed,
+          total: const Duration(minutes: 16),
+          accent: _readyColor(context),
+          ticks: [
+            for (final minute in milestones)
+              (at: Duration(minutes: minute), minute: minute),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Text(
           nextIndex == -1
               ? context.tr('All marks reached (5/10/15 min)')
@@ -1400,85 +1400,164 @@ class _ProtocolTimer extends StatelessWidget {
   }
 }
 
-class _RecoveryMilestoneChip extends StatelessWidget {
-  const _RecoveryMilestoneChip({
-    required this.minute,
-    required this.reached,
-    required this.isNext,
-    this.remaining,
+/// Horizontal protocol timeline: base track, elapsed fill, an optional
+/// highlighted window band, labelled tick marks, and a playhead at "now".
+/// All positions are true fractions of [total], so the operator can see at
+/// a glance how far into the protocol the subject is.
+class _SegmentTimeline extends StatelessWidget {
+  const _SegmentTimeline({
+    super.key,
+    required this.elapsed,
+    required this.total,
+    required this.accent,
+    required this.ticks,
+    this.window,
   });
 
-  final int minute;
-  final bool reached;
-  final bool isNext;
-  final Duration? remaining;
+  final Duration elapsed;
+  final Duration total;
+  final Color accent;
+  final List<({Duration at, int minute})> ticks;
+  final (Duration, Duration)? window;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final color = reached
-        ? AppTheme.instrumentReady
-        : isNext
-            ? AppTheme.instrumentWarning
-            : colors.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: reached ? 0.16 : 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            reached ? Icons.check_circle : Icons.schedule,
-            size: 18,
-            color: color,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '$minute min',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Side padding keeps edge tick labels and the playhead on-screen.
+        const sidePad = 26.0;
+        final width = math.max(0.0, constraints.maxWidth - 2 * sidePad);
+        double f(Duration d) =>
+            (d.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+        final elapsedF = f(elapsed);
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: sidePad),
+          child: SizedBox(
+            height: 46,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 9,
+                  child: Container(
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                if (window case (final start, final end))
+                  Positioned(
+                    left: f(start) * width,
+                    width: (f(end) - f(start)) * width,
+                    top: 9,
+                    child: Container(
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: _readyColor(context).withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: 0,
+                  top: 9,
+                  child: Container(
+                    width: elapsedF * width,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                for (final tick in ticks) ...[
+                  Positioned(
+                    left: f(tick.at) * width - 1,
+                    top: 5,
+                    child: Container(
+                      width: 2,
+                      height: 14,
+                      color: elapsed >= tick.at
+                          ? _readyColor(context)
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
+                  Positioned(
+                    left: f(tick.at) * width - 26,
+                    top: 24,
+                    child: SizedBox(
+                      width: 52,
+                      child: Text(
+                        context.trFormat(
+                          '{minute} min',
+                          {'minute': tick.minute},
+                        ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: elapsed >= tick.at
+                              ? _readyColor(context)
+                              : colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                Positioned(
+                  left: elapsedF * width - 8,
+                  top: 5,
+                  child: Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colors.surface,
+                      border: Border.all(color: accent, width: 3.5),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          if (isNext && remaining != null)
-            Text(
-              CaptureTimerController.formatDuration(remaining!),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: color,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 /// Quick one-tap event marks written as timeline-aligned clock anchors.
+/// The list is operator-maintained via [EventMarkProvider]: the built-ins
+/// can be removed, and custom marks added, from the manage sheet.
 class _EventMarks extends StatelessWidget {
   const _EventMarks({required this.controller, required this.isDemo});
 
   final CaptureTimerController controller;
   final bool isDemo;
 
-  static const _marks = <(String, IconData, String)>[
-    ('exercise_start', Icons.directions_run_rounded, 'Exercise start'),
-    ('exercise_end', Icons.airline_seat_recline_normal_rounded, 'Exercise end'),
-    ('auscultation', Icons.hearing_rounded, 'Auscultation'),
-    ('cough', Icons.sick_outlined, 'Cough'),
-    ('wheeze', Icons.air_rounded, 'Wheeze'),
-    ('dyspnea', Icons.monitor_heart_outlined, 'Dyspnea'),
-    ('device_adjust', Icons.build_circle_outlined, 'Device adjustment'),
-  ];
+  static const _builtinIcons = <String, IconData>{
+    'exercise_start': Icons.directions_run_rounded,
+    'exercise_end': Icons.airline_seat_recline_normal_rounded,
+    'auscultation': Icons.hearing_rounded,
+    'cough': Icons.sick_outlined,
+    'wheeze': Icons.air_rounded,
+    'dyspnea': Icons.monitor_heart_outlined,
+    'device_adjust': Icons.build_circle_outlined,
+  };
+
+  static IconData iconFor(EventMark mark) =>
+      _builtinIcons[mark.id] ?? Icons.label_outline_rounded;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final marks = context.watch<EventMarkProvider>().marks;
     final lastId = controller.lastMarkId;
     final lastAt = controller.lastMarkAt;
     return Column(
@@ -1488,13 +1567,21 @@ class _EventMarks extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (id, icon, label) in _marks)
+            for (final mark in marks)
               ActionChip(
-                key: Key('event-mark-$id'),
-                avatar: Icon(icon, size: 18),
-                label: Text(context.tr(label)),
-                onPressed: () => controller.recordMark(id),
+                key: Key('event-mark-${mark.id}'),
+                avatar: Icon(iconFor(mark), size: 18),
+                label: Text(
+                  mark.builtin ? context.tr(mark.label) : mark.label,
+                ),
+                onPressed: () => controller.recordMark(mark.id),
               ),
+            ActionChip(
+              key: const Key('event-marks-manage'),
+              avatar: const Icon(Icons.tune_rounded, size: 18),
+              label: Text(context.tr('Manage marks')),
+              onPressed: () => _showManager(context),
+            ),
           ],
         ),
         if (lastId != null && lastAt != null)
@@ -1504,7 +1591,8 @@ class _EventMarks extends StatelessWidget {
               context.trFormat(
                 'Last mark: {label} · {time}',
                 {
-                  'label': _markLabel(context, lastId),
+                  'label':
+                      context.read<EventMarkProvider>().displayLabel(context, lastId),
                   'time': CaptureTimerController.formatDuration(lastAt),
                 },
               ),
@@ -1518,14 +1606,147 @@ class _EventMarks extends StatelessWidget {
     );
   }
 
-  String _markLabel(BuildContext context, String id) {
-    if (id.startsWith('segment_')) {
-      return context.tr(id);
-    }
-    for (final (markId, _, label) in _marks) {
-      if (markId == id) return context.tr(label);
-    }
-    return id;
+  void _showManager(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+        ),
+        child: const _EventMarkManager(),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet to maintain the cockpit event marks: delete any mark, add
+/// custom ones, or restore the study defaults. Changes persist immediately.
+class _EventMarkManager extends StatefulWidget {
+  const _EventMarkManager();
+
+  @override
+  State<_EventMarkManager> createState() => _EventMarkManagerState();
+}
+
+class _EventMarkManagerState extends State<_EventMarkManager> {
+  final TextEditingController _nameController = TextEditingController();
+  bool _showNameError = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final added = context.read<EventMarkProvider>().addMark(_nameController.text);
+    setState(() => _showNameError = added == null);
+    if (added != null) _nameController.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final marks = context.watch<EventMarkProvider>().marks;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              context.tr('Manage marks'),
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            // Flexible (not a fixed fraction alone) so the list shrinks when
+            // the keyboard pushes the sheet up instead of overflowing.
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.35,
+                ),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: marks.length,
+                  itemBuilder: (context, index) {
+                    final mark = marks[index];
+                    return ListTile(
+                      key: Key('event-mark-row-${mark.id}'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(_EventMarks.iconFor(mark)),
+                      title: Text(
+                        mark.builtin ? context.tr(mark.label) : mark.label,
+                      ),
+                      trailing: IconButton(
+                        key: Key('event-mark-delete-${mark.id}'),
+                        tooltip: context.trFormat(
+                          'Delete mark {label}',
+                          {
+                            'label': mark.builtin
+                                ? context.tr(mark.label)
+                                : mark.label,
+                          },
+                        ),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: () => context
+                            .read<EventMarkProvider>()
+                            .removeMark(mark.id),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('event-mark-name-field'),
+                    controller: _nameController,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _add(),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      labelText: context.tr('Mark name'),
+                      errorText: _showNameError
+                          ? context.tr('Name is empty or already used')
+                          : null,
+                    ),
+                    onChanged: (_) {
+                      if (_showNameError) setState(() => _showNameError = false);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: const Key('event-mark-add'),
+                  onPressed: _add,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(context.tr('Add')),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const Key('event-marks-restore-defaults'),
+                onPressed: () =>
+                    context.read<EventMarkProvider>().restoreDefaults(),
+                icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                label: Text(context.tr('Restore defaults')),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

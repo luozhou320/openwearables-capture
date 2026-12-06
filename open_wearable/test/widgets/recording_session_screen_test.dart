@@ -7,13 +7,17 @@ import 'package:open_wearable/models/app_locale_settings.dart';
 import 'package:open_wearable/models/capture_device_readiness.dart';
 import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/capture_timer_controller.dart';
+import 'package:open_wearable/view_models/event_mark_provider.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/recording_session_screen.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('Start Now cannot bypass preparation and all-green readiness',
       (tester) async {
@@ -346,16 +350,126 @@ void main() {
     expect(timer.lastMarkId, 'cough');
     expect(find.textContaining('最近标记'), findsOneWidget);
 
-    // Both manual timers are offered; recovery shows 5/10/15 min marks.
+    // Both manual timers are offered; recovery shows a timeline with
+    // 5/10/15 min tick marks.
     await tester.ensureVisible(
       find.byKey(const Key('fullscreen-recovery-segment')),
     );
     await tester.tap(find.byKey(const Key('fullscreen-recovery-segment')));
     await tester.pump();
-    expect(find.text('5 min'), findsOneWidget);
-    expect(find.text('10 min'), findsOneWidget);
-    expect(find.text('15 min'), findsOneWidget);
+    expect(find.byKey(const Key('segment-timeline')), findsOneWidget);
+    expect(find.text('5 分'), findsOneWidget);
+    expect(find.text('10 分'), findsOneWidget);
+    expect(find.text('15 分'), findsOneWidget);
     expect(timer.activeSegment?.kind, CaptureTimerSegmentKind.recovery);
+
+    timer.dispose();
+    recorder.dispose();
+  });
+
+  testWidgets('event marks can be added, removed and restored from the '
+      'manage sheet', (tester) async {
+    final recorder = _FakeRecorder()..setDevices(_allReadyDevices);
+    final timer = CaptureTimerController()..bindRecorder(recorder);
+    await tester.pumpWidget(
+      _wrap(
+        recorder: recorder,
+        timer: timer,
+        onPrepare: () async {},
+        onCommit: () async => recorder.setRecording(true),
+      ),
+    );
+    await tester.tap(find.text('开始录制'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('session-start-now')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('正在录制'), findsOneWidget);
+
+    // Open the manager sheet from the chip row.
+    await tester.ensureVisible(find.byKey(const Key('event-marks-manage')));
+    await tester.tap(find.byKey(const Key('event-marks-manage')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const Key('event-mark-row-cough')), findsOneWidget);
+
+    // Empty name is rejected with an inline error.
+    await tester.tap(find.byKey(const Key('event-mark-add')));
+    await tester.pump();
+    expect(find.text('名称为空或已存在'), findsOneWidget);
+
+    // Add a custom mark.
+    await tester.enterText(
+      find.byKey(const Key('event-mark-name-field')),
+      '吸入剂',
+    );
+    await tester.tap(find.byKey(const Key('event-mark-add')));
+    await tester.pump();
+    expect(find.text('吸入剂'), findsOneWidget);
+
+    // Delete a builtin mark.
+    await tester.ensureVisible(find.byKey(const Key('event-mark-delete-cough')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('event-mark-delete-cough')));
+    await tester.pump();
+    expect(find.byKey(const Key('event-mark-row-cough')), findsNothing);
+
+    // Close the sheet: the cockpit chips reflect both changes.
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('event-mark-cough')), findsNothing);
+    expect(find.text('吸入剂'), findsOneWidget);
+
+    // Reopen and restore the defaults.
+    await tester.ensureVisible(find.byKey(const Key('event-marks-manage')));
+    await tester.tap(find.byKey(const Key('event-marks-manage')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('event-marks-restore-defaults')));
+    await tester.pump();
+    expect(find.byKey(const Key('event-mark-row-cough')), findsOneWidget);
+
+    timer.dispose();
+    recorder.dispose();
+  });
+
+  testWidgets('manage sheet shrinks instead of overflowing when the '
+      'keyboard is up', (tester) async {
+    final recorder = _FakeRecorder()..setDevices(_allReadyDevices);
+    final timer = CaptureTimerController()..bindRecorder(recorder);
+    await tester.pumpWidget(
+      _wrap(
+        recorder: recorder,
+        timer: timer,
+        onPrepare: () async {},
+        onCommit: () async => recorder.setRecording(true),
+      ),
+    );
+    await tester.tap(find.text('开始录制'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('session-start-now')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    await tester.ensureVisible(find.byKey(const Key('event-marks-manage')));
+    await tester.tap(find.byKey(const Key('event-marks-manage')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    // Simulate the on-screen keyboard: half the 800x600 test surface.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'The mark list must shrink when the keyboard pushes the '
+          'sheet up (real device showed a 26px overflow before the fix).',
+    );
+    expect(find.byKey(const Key('event-mark-add')), findsOneWidget);
 
     timer.dispose();
     recorder.dispose();
@@ -477,6 +591,7 @@ Widget _wrap({
       ChangeNotifierProvider<SensorRecorderProvider>.value(value: recorder),
       ChangeNotifierProvider<CaptureTimerController>.value(value: timer),
       ChangeNotifierProvider(create: (_) => LabelProvider(null)),
+      ChangeNotifierProvider(create: (_) => EventMarkProvider()),
     ],
     child: MaterialApp(
       locale: AppLocaleSettings.chinese,

@@ -48,7 +48,7 @@ void main() {
   IndexedStack shellStack(WidgetTester tester) => tester
       .widget<IndexedStack>(find.byType(IndexedStack).first);
 
-  testWidgets('Home shell shows capsule tabs; dock slot empty while idle', (
+  testWidgets('Home shell shows the four capsule tabs', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(buildShell());
@@ -58,10 +58,6 @@ void main() {
     expect(find.byKey(const Key('capture-shell-tab-livedata')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-data')), findsOneWidget);
     expect(find.byKey(const Key('capture-shell-tab-settings')), findsOneWidget);
-    expect(
-      find.byKey(const Key('capture-shell-recording-return')),
-      findsNothing,
-    );
     expect(shellStack(tester).index, 0);
   });
 

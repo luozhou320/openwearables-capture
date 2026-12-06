@@ -44,6 +44,7 @@ import 'models/logger.dart';
 import 'models/startup_connection_restore.dart';
 import 'view_models/app_banner_controller.dart';
 import 'view_models/capture_timer_controller.dart';
+import 'view_models/event_mark_provider.dart';
 import 'view_models/label_provider.dart';
 import 'view_models/label_group_provider.dart';
 import 'view_models/wearables_provider.dart';
@@ -101,6 +102,9 @@ void main() async {
         ),
         ChangeNotifierProvider(
           create: (context) => LabelGroupProvider(),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => EventMarkProvider(),
         ),
         ChangeNotifierProxyProvider<LabelGroupProvider, LabelProvider>(
           create: (context) => LabelProvider(null),

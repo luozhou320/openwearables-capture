@@ -280,6 +280,7 @@ class PolarHeartRateDial extends StatelessWidget {
     required this.hasMaximum,
     this.onEditParticipant,
     this.compact = false,
+    this.markerFraction = 0.85,
   });
 
   final int? bpm;
@@ -290,6 +291,10 @@ class PolarHeartRateDial extends StatelessWidget {
   final bool hasMaximum;
   final VoidCallback? onEditParticipant;
   final bool compact;
+
+  /// Fraction of HRmax to mark with a static notch on the arc (the study's
+  /// 85% target line). Null hides the marker.
+  final double? markerFraction;
 
   static List<Color> zoneColorsFor(Brightness brightness) =>
       brightness == Brightness.dark
@@ -354,6 +359,17 @@ class PolarHeartRateDial extends StatelessWidget {
                             ? null
                             : (2 * fraction - 1).clamp(0.0, 1.0),
                         neutral: colors.onSurfaceVariant,
+                        // The notch only means something once an HRmax is
+                        // known; the compact dial is too small for a label.
+                        markerPosition: !hasMaximum ||
+                                markerFraction == null
+                            ? null
+                            : (2 * markerFraction! - 1).clamp(0.0, 1.0),
+                        markerLabel: !hasMaximum ||
+                                markerFraction == null ||
+                                compact
+                            ? null
+                            : '${(markerFraction! * 100).round()}%',
                       ),
                     ),
                   ),
@@ -475,12 +491,18 @@ class _HeartRateDialPainter extends CustomPainter {
     required this.currentZone,
     required this.position,
     required this.neutral,
+    this.markerPosition,
+    this.markerLabel,
   });
 
   final List<Color> zoneColors;
   final int? currentZone;
   final double? position;
   final Color neutral;
+
+  /// Static protocol notch (e.g. 85% HRmax) in dial position space 0..1.
+  final double? markerPosition;
+  final String? markerLabel;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -507,6 +529,37 @@ class _HeartRateDialPainter extends CustomPainter {
         paint,
       );
     }
+    if (markerPosition case final marker?) {
+      final angle = math.pi * (1 + marker);
+      final radial = Offset(math.cos(angle), math.sin(angle));
+      final tickPaint = Paint()
+        ..color = neutral
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        center + radial * (radius - 7),
+        center + radial * (radius + 7),
+        tickPaint,
+      );
+      if (markerLabel case final label?) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              color: neutral,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final anchor = center + radial * (radius + 15);
+        painter.paint(
+          canvas,
+          anchor - Offset(painter.width / 2, painter.height / 2),
+        );
+      }
+    }
     final value = position;
     if (value == null) return;
     final angle = math.pi * (1 + value);
@@ -527,6 +580,8 @@ class _HeartRateDialPainter extends CustomPainter {
       oldDelegate.position != position ||
       oldDelegate.currentZone != currentZone ||
       oldDelegate.neutral != neutral ||
+      oldDelegate.markerPosition != markerPosition ||
+      oldDelegate.markerLabel != markerLabel ||
       !listEquals(oldDelegate.zoneColors, zoneColors);
 }
 

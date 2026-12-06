@@ -82,7 +82,22 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06 深夜：码表 85% 刻度 + 分段计时改时间轴 + 事件标记可维护 + dock 返回钮移除
+
+用户四条优化：①心率码表 mark 85% 位置；②流程分段计时改时间轴样式；③关键事件标记不要写死、可手动添加和维护；④上一轮刚做的 dock 录制返回按钮"多此一举"，去掉。
+
+- **85% 刻度**（`polar_heart_rate_summary.dart`）：`PolarHeartRateDial` 新增 `markerFraction`（默认 0.85）——painter 在弧上 position 0.7 处画刻度线+「85%」标签（compact 模式不画）；码表、Live Data 摘要共用同一 painter，一处改两处生效。
+- **时间轴分段计时**（`recording_session_screen.dart` 新 `_SegmentTimeline`）：轨道+已走填充+播放头圆点+真实时间比例刻度。目标计时：0–7 分钟轴、4/6 分刻度、4–6 分窗口绿色带；恢复计时：0–16 分钟轴、5/10/15 分刻度，到达的刻度变绿。刻度标签走 l10n `'{minute} min'→'{minute} 分'`。旧 `_RecoveryMilestoneChip` 三芯片删除；引导文案与结束按钮保留。
+- **事件标记可维护**（新 `lib/view_models/event_mark_provider.dart`，main.dart 注册）：7 个内置标记降级为默认值，SharedPreferences（`cockpit_event_marks_v1`）持久化；chip 行末尾「管理标记」开 bottom sheet——列表逐项删除、输入框+添加（拒空/重名，id=`custom_<毫秒>`）、恢复默认。内置标记跟语言切换翻译，自定义标记原文显示；`byId` 对已删除的内置标记回退默认值，保证「最近标记」行仍能显示。损坏的存储回退默认；**有意清空的列表保持空**。
+- **dock 纯 4 tab**：`_RecordingReturnButton`、`_ConnectButton`、`_showConnectSheet` 全删（`capture_shell_page.dart` 只剩导航胶囊）；返回录制中中控的唯一入口=采集墙红钮，精灵动画保留（目标改底部居中 Alignment(0,1)）。
+- **真机抓到的真 bug**：管理面板在**键盘弹起时溢出 26px**（debug 黄黑条）——列表限高用的是固定屏高 35%，键盘顶起后总高超可用空间。修复：列表外套 `Flexible`，键盘弹起时列表收缩。已加回归测试（`tester.view.viewInsets` 模拟键盘）。
+- **测试**：314+ 项全绿、analyze 0 error/warning。新增 `event_mark_provider_test.dart` 5 项（默认值/添加去重持久化/删除后 byId 仍可显示/存储优先+空列表保持/损坏回退）；recording_session_screen_test +2（管理面板全链路：添加/删除/恢复默认；键盘不溢出）；capture_shell_test 删 dock 返回钮测试与 `_CockpitRecorder`、harness 注册 EventMarkProvider + SharedPreferences mock；widget_test 简化。
+- **真机验证（demo 回放）**：85% 刻度可见；目标/恢复两条时间轴刻度、窗口带、播放头、引导文案正确；管理面板添加 Inhaler→删除咳嗽→恢复默认全链路；键盘弹出无溢出（修复后）；dock 无返回钮；收起精灵动画回墙、墙红钮回中控时长连续、长按 2 秒停止。demo 目录核对 `synthetic_demo` 后删除（demo 会话不写锚点，0 条 mark 符合设计）。APK SHA-256 `8c94e0d8252684dbaf673a18b2d2688e9f2393b049add6fb7cd6db1e11ac8edc`。
+- **附带观察**：手机上另有 19:04/19:05 两段 R10 目录（`P001-V04-R10_2026-12-06T19-04-45` / `…19-05-45`），非本轮产生，来历同 R09 一并待用户确认，未动。
+
 ### 2026-12-06 晚：dock 按钮改造（空闲隐藏/录制中变返回键）+ 精灵动画 + 开始按钮美化
+
+> 注：本节做的 dock 录制返回按钮在下一轮已被用户要求移除（见上一节），dock 现为纯 4 tab；精灵动画与开始按钮美化保留。
 
 用户判断 dock 最右侧连接按钮与采集墙磁贴功能重复，要求：空闲时不显示；收起采集页时出现、可回到采集页，并加 macOS 神奇效果式的收起动画；顺带美化开始按钮。已用 ui-ux-pro-max 检索动效准则（motion-meaning / continuity / exit-faster-than-enter / transform-only / reduced-motion）后实现：
 
