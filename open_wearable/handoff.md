@@ -82,6 +82,13 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-05 深夜⑦：收敛为单一版本 Asthlete + 品牌换装
+
+- **品牌**：App 更名 **Asthlete**，全套新图标与品牌资产入库（提交 `9dd90b9`，含启动页/设置页/升级页图标、通知小图标、LAN 预览页 branding）。
+- **单版本决定（用户拍板）**：不再并存两个包。手机只保留稳定包名 `edu.kit.teco.openWearable.research`（显示名 Asthlete）；**今后构建一律不加 `OPENWEARABLES_REDESIGN_SIDE_BY_SIDE` 标志**，直接 `flutter build apk --debug` 覆盖安装该包。Dev 并存包 `…research.redesign`（Asthlete Dev）已卸载，其 4 段台架测试录制已备份到 `analysis/dataset/Samsung/_bench_redesign_slot_20261205/`（20 个文件，103 MB）后随机卸载清除。
+- **数据核对**：稳定包内 15 段录制（P001 V01–V04 共 11 段、P002/P003/P004 各段）与参与者注册表原样保留；卸载前已核实 Dev 包只有台架数据。真机验证 Asthlete 正常启动、P001-V04 在场。
+- 装机哈希：稳定版 Asthlete `1da55f32208a8dab3ac0cc7b162b488ecf6f6922e0344436fa2c5360fc1401fe`（无标志构建）。
+
 ### 2026-12-05 深夜⑥：双耳合并配置回归修复 + 四磁贴页标题统一 Connect Devices
 
 用户发现 Sensor settings 页里两只耳机又拆成两行独立设置（要求左右耳永远一起配），且四个磁贴页标题要统一为 Connect Devices。整改如下：
