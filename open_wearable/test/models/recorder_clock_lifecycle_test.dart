@@ -118,6 +118,37 @@ void main() {
     expect(replacement.clock.timeSyncWritesAllowed, isTrue);
   });
 
+  test('a mid-recording link loss stores the platform disconnect reason',
+      () async {
+    final ear = await addEar('left');
+    await recorder.startRecording(directory.path);
+    await ear.clock.firstProbe.future;
+
+    // The BLE layer reports the reason through the shared notifier; firing it
+    // is what reaches the recorder's disconnect listener in production.
+    ear.notifier.notifyListeners(reason: 'Connection supervision timeout');
+    await Future<void>.delayed(Duration.zero);
+    await recorder.stopRecording(false);
+
+    final drops =
+        (await rows()).where((row) => row[2] == 'wearable_disconnected');
+    expect(drops, hasLength(1));
+    expect(drops.single.join('|'), contains('Connection supervision timeout'));
+  });
+
+  test('a drop without a platform reason is stored as unreported', () async {
+    final ear = await addEar('left');
+    await recorder.startRecording(directory.path);
+    await ear.clock.firstProbe.future;
+    recorder.removeWearable(ear);
+    await recorder.stopRecording(false);
+
+    final drops =
+        (await rows()).where((row) => row[2] == 'wearable_disconnected');
+    expect(drops, hasLength(1));
+    expect(drops.single.join('|'), contains('unreported'));
+  });
+
   test('stop cancels a pending probe and saves evidence before unlocking',
       () async {
     final pendingProbe = Completer<TimeSyncMeasurement>();
@@ -300,16 +331,17 @@ class _Clock implements TimeSynchronizable, TimeSyncDiagnostics {
 }
 
 class _Ear extends Wearable implements SensorManager {
-  _Ear(this.deviceId, this.clock)
-      : super(
-          name: 'OpenEarable',
-          disconnectNotifier: WearableDisconnectNotifier(),
-        ) {
+  factory _Ear(String deviceId, _Clock clock) =>
+      _Ear._(deviceId, clock, WearableDisconnectNotifier());
+
+  _Ear._(this.deviceId, this.clock, this.notifier)
+      : super(name: 'OpenEarable', disconnectNotifier: notifier) {
     registerCapability<TimeSynchronizable>(clock);
   }
   @override
   final String deviceId;
   final _Clock clock;
+  final WearableDisconnectNotifier notifier;
   final sensor = _Sensor();
   @override
   List<Sensor> get sensors => [sensor];

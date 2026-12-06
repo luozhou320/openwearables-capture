@@ -32,6 +32,7 @@ class BleManager extends BleGattManager {
   final Map<String, Future<(bool, List<BleService>)>> _connectionFutures = {};
   final Map<String, VoidCallback> _connectCallbacks = {};
   final Map<String, VoidCallback> _disconnectCallbacks = {};
+  final Map<String, String?> _lastDisconnectReasons = {};
 
   final List<String> _connectedDevicesIds = [];
   StreamSubscription<AvailabilityState>? _availabilitySubscription;
@@ -76,7 +77,7 @@ class BleManager extends BleGattManager {
           ..._connectedDevicesIds,
           ..._disconnectCallbacks.keys,
         }) {
-          _handleDisconnect(deviceId);
+          _handleDisconnect(deviceId, 'Bluetooth adapter powered off');
           // Android may retain a GATT handle tied to the stopped BT service.
           _adapterShutdowns[deviceId] ??=
               UniversalBle.disconnect(deviceId).catchError((Object error) {
@@ -93,13 +94,18 @@ class BleManager extends BleGattManager {
       bool isConnected,
       String? error,
     ) {
-      logger.d("Connection change for $deviceId: $isConnected");
+      // Keep the reason visible: without it a mid-recording drop cannot be
+      // told apart from an intentional disconnect after the fact.
+      logger.d(
+        "Connection change for $deviceId: $isConnected"
+        "${error != null ? ' (reason: $error)' : ''}",
+      );
       if (isConnected) {
         _connectedDevicesIds.add(deviceId);
         _connectCallbacks[deviceId]?.call();
         _connectCallbacks.remove(deviceId);
       } else {
-        _handleDisconnect(deviceId);
+        _handleDisconnect(deviceId, error);
       }
     };
 
@@ -122,7 +128,14 @@ class BleManager extends BleGattManager {
     };
   }
 
-  void _handleDisconnect(String deviceId) {
+  /// Platform-reported reason of the most recent link loss for [deviceId]
+  /// (null if none was reported). Set before disconnect callbacks run, so
+  /// listeners can read it to learn why the device dropped.
+  String? lastDisconnectReason(String deviceId) =>
+      _lastDisconnectReasons[deviceId];
+
+  void _handleDisconnect(String deviceId, [String? error]) {
+    _lastDisconnectReasons[deviceId] = error;
     _connectedDevicesIds.removeWhere((id) => id == deviceId);
     _closeAndRemoveStreamsForDevice(deviceId);
     _disconnectCallbacks.remove(deviceId)?.call();
@@ -275,6 +288,9 @@ class BleManager extends BleGattManager {
   }
 
   /// Connects to the specified Earable device.
+  ///
+  /// When [onDisconnect] fires, [lastDisconnectReason] holds the
+  /// platform-reported reason of the link loss, if any.
   Future<(bool, List<BleService>)> connectToDevice(
     DiscoveredDevice device,
     VoidCallback onDisconnect,

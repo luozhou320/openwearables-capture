@@ -21,9 +21,15 @@ abstract class Wearable {
   Wearable({
     required this.name,
     required WearableDisconnectNotifier disconnectNotifier,
-  }) {
+  }) : _disconnectNotifier = disconnectNotifier {
     disconnectNotifier.addListener(_notifyDisconnectListeners);
   }
+
+  final WearableDisconnectNotifier _disconnectNotifier;
+
+  /// Platform-reported reason of the most recent link loss, if any. Read it
+  /// inside a disconnect listener to learn why the device dropped.
+  String? get lastDisconnectReason => _disconnectNotifier.lastDisconnectReason;
 
   /// Checks if the wearable has a specific capability.
   bool hasCapability<T>() {

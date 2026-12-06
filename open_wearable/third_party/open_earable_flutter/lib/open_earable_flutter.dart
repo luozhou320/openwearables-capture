@@ -277,7 +277,9 @@ class WearableManager {
     (bool, List<BleService>) connectionResult =
         await _bleManager.connectToDevice(
       device,
-      disconnectNotifier.notifyListeners,
+      () => disconnectNotifier.notifyListeners(
+        reason: _bleManager.lastDisconnectReason(device.id),
+      ),
     );
     if (connectionResult.$1) {
       for (WearableFactory wearableFactory in _wearableFactories) {

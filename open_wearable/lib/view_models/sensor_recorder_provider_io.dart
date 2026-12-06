@@ -1352,14 +1352,21 @@ class SensorRecorderProvider with ChangeNotifier {
       _earableSdSession?.disconnected(wearable.deviceId);
     }
     if (_isRecording && !isDemoSession) {
-      _researchCapture?.mark(
+      // The platform-reported reason (e.g. GATT status / supervision timeout)
+      // is the only evidence that survives for post-hoc drop analysis.
+      final reason = wearable.lastDisconnectReason;
+      _researchCapture?.recordTimingEvent(
         'wearable_disconnected',
+        {'reason': reason ?? 'unreported'},
         device: wearable.deviceId,
       );
       captureTelemetry.reportError(
         EarableSdSession.supports(wearable)
-            ? '${wearable.name}: Bluetooth preview disconnected. SD may still be recording; reconnect before Stop.'
-            : 'Device disconnected during recording: ${wearable.deviceId}',
+            ? '${wearable.name}: Bluetooth preview disconnected'
+                '${reason != null ? ' ($reason)' : ''}. '
+                'SD may still be recording; reconnect before Stop.'
+            : 'Device disconnected during recording: ${wearable.deviceId}'
+                '${reason != null ? ' ($reason)' : ''}',
       );
     }
     _disposeWearable(wearable);

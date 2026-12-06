@@ -82,6 +82,16 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06 深夜④：断连防复发①——断连原因码全程记录
+
+R02 排查的教训：蓝牙库断开时平台给了原因（GATT 状态/超时描述），但 App 层把它扔了，事后无法确证断因。本轮把原因码从平台回调一路带进日志和 session 文件。防复发清单共 5 项，用户拍板先做这第 1 项；其余 4 项（断连声震告警、告警标左右耳、SD 残留一键补停、RSSI 记录）待做。
+
+- **传递链**（库→App，签名零破坏）：`UniversalBle.onConnectionChange` 的 `error` → `BleManager._handleDisconnect(deviceId, error)` 存入新表 `_lastDisconnectReasons`（**先存后回调**，回调里查表必为新值）→ `open_earable_flutter.dart` 连接处 `notifyListeners(reason: _bleManager.lastDisconnectReason(device.id))` → `WearableDisconnectNotifier.lastDisconnectReason` 字段 → `Wearable.lastDisconnectReason` getter。`connectToDevice` 的 `VoidCallback` 签名不动（`() =>` 闭包**不能**赋给 `void Function([String?])`，可选位置参数也行不通，这是走查表方案的原因）；`addDisconnectListener` 7 处调用零改动。
+- **日志**：`Connection change for <id>: false (reason: ...)`——原因直接拼进既有日志行，老的 grep 模式不受影响。适配器断电合成原因 `Bluetooth adapter powered off`。
+- **session 文件**：录制中掉线事件从 `mark('wearable_disconnected')`（无数据）改为 `recordTimingEvent`，`values_json` 带 `{"reason": "..."}`（平台没报原因时记 `unreported`）；遥测报错文案附原因。
+- **测试**：库新增 `ble_manager_disconnect_reason_test.dart` 3 项（原因可读/断电合成原因/Wearable 层暴露）；App `recorder_clock_lifecycle_test.dart` +2 项（录制中掉线原因落 CSV / 无原因记 unreported；`_Ear` 改工厂构造以暴露共享 notifier——`super()` 参数里引用不了本类字段）。**库 101 项、App 全量均通过，两侧 analyze 0 error。**
+- **真机验证**：日志与事件属诊断增强，无需操作验证；下次真实断连时 session.json 的 `wearable_disconnected` 行即带原因。APK SHA-256 `140ebf075483ffd1e22f081d32f4e5e6a1a87098d19ac4b99845bfa59db585ec`，单版本包，已经无线 adb 装机。
+
 ### 2026-12-06 深夜③：事件标记可排序+设置页常驻入口；麦克风增益左右耳研究默认值
 
 用户两条优化：①事件标签管理要支持调整前后顺序，且不开录制也要有管理入口；②OpenEarable 增益默认值——左耳 Inner 0dB、右耳 Inner -12dB、Outer 双耳 +12dB。
