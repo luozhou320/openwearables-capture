@@ -64,6 +64,9 @@ class CaptureTimerController extends ChangeNotifier {
   Duration _elapsed = Duration.zero;
   CaptureTimerActiveSegment? _activeSegment;
   final List<CaptureTimerCompletedSegment> _completedSegments = [];
+  final Set<int> _firedMilestones = {};
+  String? _lastMarkId;
+  Duration? _lastMarkAt;
   bool _isExpanded = true;
 
   static DateTime _systemClock() => DateTime.now();
@@ -74,6 +77,13 @@ class CaptureTimerController extends ChangeNotifier {
   CaptureTimerActiveSegment? get activeSegment => _activeSegment;
   List<CaptureTimerCompletedSegment> get completedSegments =>
       List.unmodifiable(_completedSegments);
+
+  /// Most recent event mark, for the cockpit's "last mark" line.
+  String? get lastMarkId => _lastMarkId;
+  Duration? get lastMarkAt => _lastMarkAt;
+
+  /// Milestones of the active segment that already fired (minutes).
+  Set<int> get firedMilestones => Set.unmodifiable(_firedMilestones);
 
   Duration get segmentElapsed {
     final active = _activeSegment;
@@ -176,6 +186,9 @@ class CaptureTimerController extends ChangeNotifier {
       _sessionStart = start;
       _activeSegment = null;
       _completedSegments.clear();
+      _firedMilestones.clear();
+      _lastMarkId = null;
+      _lastMarkAt = null;
       _isExpanded = true;
       _updateElapsed();
       _ticker?.cancel();
@@ -183,6 +196,7 @@ class CaptureTimerController extends ChangeNotifier {
         if (!_isRecording) return;
         final previous = _elapsed;
         _updateElapsed();
+        _maybeFireMilestones();
         if (_elapsed != previous) {
           notifyListeners();
         }
@@ -207,7 +221,8 @@ class CaptureTimerController extends ChangeNotifier {
     if (!_isRecording) return;
     _updateElapsed();
     _activeSegment = CaptureTimerActiveSegment(kind: kind, startedAt: _elapsed);
-    notifyListeners();
+    _firedMilestones.clear();
+    recordMark('segment_start_${kind.name}');
   }
 
   void finishSegment() {
@@ -222,8 +237,39 @@ class CaptureTimerController extends ChangeNotifier {
         duration: segmentElapsed,
       ),
     );
+    recordMark('segment_end_${active.kind.name}');
     _activeSegment = null;
+    _firedMilestones.clear();
     notifyListeners();
+  }
+
+  /// Records an operator event mark (e.g. `cough`) aligned to the shared
+  /// session clock. Persisted as a clock anchor row by the recorder, so the
+  /// mark can be mapped onto every device's clock domain during analysis.
+  void recordMark(String markId) {
+    if (!_isRecording) return;
+    _updateElapsed();
+    _lastMarkId = markId;
+    _lastMarkAt = _elapsed;
+    final recorder = _boundRecorder;
+    if (recorder != null) {
+      unawaited(
+        recorder.recordSessionMark(markId).catchError((_) {}),
+      );
+    }
+    notifyListeners();
+  }
+
+  void _maybeFireMilestones() {
+    final active = _activeSegment;
+    if (active == null) return;
+    for (final minute in active.kind.milestones) {
+      if (_firedMilestones.contains(minute)) continue;
+      if (segmentElapsed >= Duration(minutes: minute)) {
+        _firedMilestones.add(minute);
+        recordMark('segment_${active.kind.name}_${minute}min');
+      }
+    }
   }
 
   void setExpanded(bool expanded) {

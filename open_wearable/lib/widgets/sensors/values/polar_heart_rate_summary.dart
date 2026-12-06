@@ -48,12 +48,11 @@ class PolarHeartRateSummary extends StatelessWidget {
         : _HeartRateZones._light;
     final fractionOfMaximum =
         maximum == null || currentBpm == null ? null : currentBpm / maximum;
-    final zoneLabel = switch (currentZone) {
-      final int zone => 'Z$zone',
-      null when currentBpm == null => null,
-      null when maximum != null && currentBpm > maximum => 'Above HRmax',
-      _ => 'Below Z1',
-    };
+    final zoneLabel = PolarHeartRateDial.zoneLabelFor(
+      bpm: currentBpm,
+      zone: currentZone,
+      maximumBpm: maximum,
+    );
     final gauge = PolarHeartRateDial(
       bpm: currentBpm,
       fractionOfMaximum: fractionOfMaximum,
@@ -303,6 +302,17 @@ class PolarHeartRateDial extends StatelessWidget {
   }) {
     if (zone == null || zone < 1 || zone > 5) return null;
     return zoneColorsFor(brightness)[zone - 1];
+  }
+
+  /// Single source for the dial's zone caption so the Live Data summary and
+  /// the recording cockpit always show the same text.
+  static String? zoneLabelFor({int? bpm, int? zone, int? maximumBpm}) {
+    return switch (zone) {
+      final int value => 'Z$value',
+      null when bpm == null => null,
+      null when maximumBpm != null && bpm > maximumBpm => 'Above HRmax',
+      _ => 'Below Z1',
+    };
   }
 
   @override

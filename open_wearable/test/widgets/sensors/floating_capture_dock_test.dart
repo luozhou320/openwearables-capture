@@ -78,6 +78,9 @@ class _ControllableRecorder extends ChangeNotifier
   }
 
   @override
+  Future<void> recordSessionMark(String markId) async {}
+
+  @override
   void dispose() {
     _polarSdk.dispose();
     super.dispose();

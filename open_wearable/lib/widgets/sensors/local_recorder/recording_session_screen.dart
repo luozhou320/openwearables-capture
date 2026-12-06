@@ -88,6 +88,11 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
   bool _cancelling = false;
   bool _stopping = false;
   String? _error;
+  // Held in State so the cockpit scroll offset survives the 250 ms ticker
+  // rebuilds and event-mark notifications. Recreating the Scrollable (or its
+  // position) mid-gesture makes taps land on whatever the scroll animation
+  // is passing over — that is how a segment got finished by accident.
+  final ScrollController _cockpitScroll = ScrollController();
 
   @override
   void initState() {
@@ -115,6 +120,7 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _cockpitScroll.dispose();
     super.dispose();
   }
 
@@ -411,6 +417,8 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
         ),
         Expanded(
           child: SingleChildScrollView(
+            key: const Key('cockpit-scroll'),
+            controller: _cockpitScroll,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Center(
               child: ConstrainedBox(
@@ -445,7 +453,18 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
                     const SizedBox(height: 12),
                     _CockpitCard(
                       title: context.tr('Protocol timer'),
-                      child: _ProtocolTimer(controller: timer),
+                      child: _ProtocolTimer(
+                        controller: timer,
+                        isDemo: widget.isDemo,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _CockpitCard(
+                      title: context.tr('Event marks'),
+                      child: _EventMarks(
+                        controller: timer,
+                        isDemo: widget.isDemo,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     _CockpitCard(
@@ -834,6 +853,20 @@ class _CockpitCard extends StatelessWidget {
   }
 }
 
+/// Resolves the single heart-rate source for the cockpit: the synthetic
+/// DEMO-H10 stream in demo replay, the live Polar SDK otherwise. Every HR
+/// readout on this screen (dial, zone label, protocol target line) must use
+/// this so they can never disagree.
+int? _cockpitBpm(SensorRecorderProvider recorder, {required bool isDemo}) {
+  if (!isDemo) return recorder.polarSdk.bpm;
+  for (final stream in recorder.captureTelemetry.streams.values) {
+    if (stream.device == 'DEMO-H10' && stream.sensor == 'HR') {
+      return stream.latest?.round();
+    }
+  }
+  return null;
+}
+
 class _LiveHeartRate extends StatelessWidget {
   const _LiveHeartRate({required this.isDemo});
   final bool isDemo;
@@ -841,40 +874,36 @@ class _LiveHeartRate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final recorder = context.watch<SensorRecorderProvider>();
-    int? bpm;
-    if (isDemo) {
-      for (final stream in recorder.captureTelemetry.streams.values) {
-        if (stream.device == 'DEMO-H10' && stream.sensor == 'HR') {
-          bpm = stream.latest?.round();
-        }
-      }
-    } else {
-      bpm = recorder.polarSdk.bpm;
-    }
+    final bpm = _cockpitBpm(recorder, isDemo: isDemo);
     final maximum = recorder.researchParticipant?.estimatedHrmaxBpm;
     final fraction = maximum == null || bpm == null ? null : bpm / maximum;
     final zone = maximum == null || bpm == null
         ? null
         : PolarHeartRateStats.zoneForBpm(bpm, maximum);
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // The cockpit dial intentionally matches the Live Data summary: same zone
+    // colors, same zone label, same thresholds.
     return Column(
       children: [
         PolarHeartRateDial(
           bpm: bpm,
           fractionOfMaximum: fraction,
-          // The cockpit deliberately uses a neutral dial. The complete zone
-          // colors remain available in Sensors > Live Data.
-          currentZone: null,
-          zoneColors: List.filled(5, colors.outlineVariant),
-          zoneLabel: null,
+          currentZone: zone,
+          zoneColors: PolarHeartRateDial.zoneColorsFor(theme.brightness),
+          zoneLabel: PolarHeartRateDial.zoneLabelFor(
+            bpm: bpm,
+            zone: zone,
+            maximumBpm: maximum,
+          ),
           hasMaximum: maximum != null,
         ),
         if (zone != null)
           Text(
             context.trFormat('Current zone: Z{zone}', {'zone': zone}),
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
       ],
     );
@@ -882,88 +911,182 @@ class _LiveHeartRate extends StatelessWidget {
 }
 
 class _ProtocolTimer extends StatelessWidget {
-  const _ProtocolTimer({required this.controller});
+  const _ProtocolTimer({required this.controller, required this.isDemo});
   final CaptureTimerController controller;
+  final bool isDemo;
 
   @override
   Widget build(BuildContext context) {
     final active = controller.activeSegment;
     if (active == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final targetButton = FilledButton.icon(
-                key: const Key('fullscreen-target-hr-segment'),
-                style: _primaryButtonStyle(context),
-                onPressed: () => controller.startSegment(
-                  CaptureTimerSegmentKind.targetHeartRate,
+      return _buildIdle(context);
+    }
+    return active.kind == CaptureTimerSegmentKind.targetHeartRate
+        ? _buildActiveTarget(context, controller.segmentElapsed)
+        : _buildActiveRecovery(context, controller.segmentElapsed);
+  }
+
+  /// Idle state: the 80% HRmax target line plus the two manual timers.
+  Widget _buildIdle(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final recorder = context.watch<SensorRecorderProvider>();
+    final hrmax = recorder.researchParticipant?.estimatedHrmaxBpm;
+    final threshold = hrmax == null ? null : (hrmax * 0.8).round();
+    final bpm = _cockpitBpm(recorder, isDemo: isDemo);
+    final targetReached =
+        threshold != null && bpm != null && bpm >= threshold;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (threshold != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: targetReached
+                  ? AppTheme.instrumentReady.withValues(alpha: 0.12)
+                  : colors.surfaceContainerHighest.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  targetReached
+                      ? Icons.check_circle_outline
+                      : Icons.flag_outlined,
+                  size: 20,
+                  color: targetReached
+                      ? AppTheme.instrumentReady
+                      : colors.onSurfaceVariant,
                 ),
-                icon: const Icon(Icons.favorite_outline_rounded),
-                label: Text(context.tr('Target HR · 4–6 min')),
-              );
-              final recoveryButton = OutlinedButton.icon(
-                key: const Key('fullscreen-recovery-segment'),
-                style: _secondaryButtonStyle,
-                onPressed: () => controller.startSegment(
-                  CaptureTimerSegmentKind.recovery,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.trFormat(
+                      'Target line ≥ {threshold} bpm (80% HRmax) · now {now}',
+                      {
+                        'threshold': threshold,
+                        'now': bpm?.toString() ?? '—',
+                      },
+                    ),
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ),
-                icon: const Icon(Icons.restart_alt_rounded),
-                label: Text(context.tr('Recovery · 5/10/15 min')),
-              );
-              if (constraints.maxWidth < 460) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    targetButton,
-                    const SizedBox(height: 12),
-                    recoveryButton,
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: targetButton),
-                  const SizedBox(width: 12),
-                  Expanded(child: recoveryButton),
-                ],
-              );
-            },
+              ],
+            ),
           ),
-          if (controller.completedSegments.isNotEmpty)
+          if (targetReached)
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.only(top: 6),
               child: Text(
-                context.trFormat(
-                  'Completed segments: {count}',
-                  {'count': controller.completedSegments.length},
+                context.tr('Target reached — start the hold timer'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppTheme.instrumentReady,
+                  fontWeight: FontWeight.w600,
                 ),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+          const SizedBox(height: 12),
         ],
-      );
-    }
-    final elapsed = controller.segmentElapsed;
-    final finalMark = Duration(minutes: active.kind.milestones.last);
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final targetButton = FilledButton.icon(
+              key: const Key('fullscreen-target-hr-segment'),
+              style: _primaryButtonStyle(context),
+              onPressed: () => controller.startSegment(
+                CaptureTimerSegmentKind.targetHeartRate,
+              ),
+              icon: const Icon(Icons.favorite_outline_rounded),
+              label: Text(context.tr('Start target-HR timer')),
+            );
+            final recoveryButton = OutlinedButton.icon(
+              key: const Key('fullscreen-recovery-segment'),
+              style: _secondaryButtonStyle,
+              onPressed: () => controller.startSegment(
+                CaptureTimerSegmentKind.recovery,
+              ),
+              icon: const Icon(Icons.restart_alt_rounded),
+              label: Text(context.tr('Start recovery timer')),
+            );
+            if (constraints.maxWidth < 460) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  targetButton,
+                  const SizedBox(height: 12),
+                  recoveryButton,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: targetButton),
+                const SizedBox(width: 12),
+                Expanded(child: recoveryButton),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(
+          context.tr(
+            'Target HR: tap once HR stays ≥80% HRmax; keep it 4–6 min. Recovery: tap when the subject rests; marks at 5/10/15 min.',
+          ),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        if (controller.completedSegments.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              context.trFormat(
+                'Completed segments: {count}',
+                {'count': controller.completedSegments.length},
+              ),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Active target-HR hold: progress toward the 4–6 min maintenance window.
+  Widget _buildActiveTarget(BuildContext context, Duration elapsed) {
+    final theme = Theme.of(context);
+    const windowStart = Duration(minutes: 4);
+    const windowEnd = Duration(minutes: 6);
     final progress =
-        (elapsed.inMilliseconds / finalMark.inMilliseconds).clamp(0.0, 1.0);
+        (elapsed.inMilliseconds / windowEnd.inMilliseconds).clamp(0.0, 1.0);
+    final inWindow = elapsed >= windowStart && elapsed < windowEnd;
+    final complete = elapsed >= windowEnd;
+    final guidance = complete
+        ? context.tr('6 min reached — hold complete')
+        : inWindow
+            ? context.trFormat(
+                'In the 4–6 min window · {time} to 6 min',
+                {'time': CaptureTimerController.formatDuration(windowEnd - elapsed)},
+              )
+            : context.trFormat(
+                'Hold window opens in {time} (4 min)',
+                {'time': CaptureTimerController.formatDuration(windowStart - elapsed)},
+              );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          context.tr(active.kind.label),
+          context.tr('Target-HR hold timer'),
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
+          style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: 4),
         Text(
           CaptureTimerController.formatDuration(elapsed),
           key: const Key('fullscreen-segment-elapsed'),
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+          style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w700,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -973,17 +1096,15 @@ class _ProtocolTimer extends StatelessWidget {
           value: progress,
           minHeight: 6,
           borderRadius: BorderRadius.circular(3),
-          color: _readyColor(context),
+          color: inWindow || complete
+              ? _readyColor(context)
+              : _warningColor(context),
         ),
         const SizedBox(height: 12),
         Text(
-          CaptureTimerController.milestoneGuidance(
-            context,
-            active.kind,
-            elapsed,
-          ),
+          guidance,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium,
+          style: theme.textTheme.bodyMedium,
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
@@ -991,10 +1112,212 @@ class _ProtocolTimer extends StatelessWidget {
           style: _secondaryButtonStyle,
           onPressed: controller.finishSegment,
           icon: const Icon(Icons.flag_outlined),
-          label: Text(context.tr('Finish segment')),
+          label: Text(context.tr('Finish target timer')),
         ),
       ],
     );
+  }
+
+  /// Active recovery: elapsed plus the 5/10/15 min check marks.
+  Widget _buildActiveRecovery(BuildContext context, Duration elapsed) {
+    final theme = Theme.of(context);
+    final milestones = CaptureTimerSegmentKind.recovery.milestones;
+    final nextIndex = milestones.indexWhere(
+      (minute) => elapsed < Duration(minutes: minute),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          context.tr('Recovery timer'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          CaptureTimerController.formatDuration(elapsed),
+          key: const Key('fullscreen-segment-elapsed'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (var i = 0; i < milestones.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _RecoveryMilestoneChip(
+                  minute: milestones[i],
+                  reached: nextIndex == -1 || i < nextIndex,
+                  isNext: i == nextIndex,
+                  remaining: i == nextIndex
+                      ? Duration(minutes: milestones[i]) - elapsed
+                      : null,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          nextIndex == -1
+              ? context.tr('All marks reached (5/10/15 min)')
+              : context.trFormat(
+                  'Next mark {minute} min in {time}',
+                  {
+                    'minute': milestones[nextIndex],
+                    'time': CaptureTimerController.formatDuration(
+                      Duration(minutes: milestones[nextIndex]) - elapsed,
+                    ),
+                  },
+                ),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: nextIndex == -1 ? _readyColor(context) : null,
+          ),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const Key('fullscreen-finish-segment'),
+          style: _secondaryButtonStyle,
+          onPressed: controller.finishSegment,
+          icon: const Icon(Icons.flag_outlined),
+          label: Text(context.tr('Finish recovery timer')),
+        ),
+      ],
+    );
+  }
+}
+
+class _RecoveryMilestoneChip extends StatelessWidget {
+  const _RecoveryMilestoneChip({
+    required this.minute,
+    required this.reached,
+    required this.isNext,
+    this.remaining,
+  });
+
+  final int minute;
+  final bool reached;
+  final bool isNext;
+  final Duration? remaining;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final color = reached
+        ? AppTheme.instrumentReady
+        : isNext
+            ? AppTheme.instrumentWarning
+            : colors.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: reached ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            reached ? Icons.check_circle : Icons.schedule,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '$minute min',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (isNext && remaining != null)
+            Text(
+              CaptureTimerController.formatDuration(remaining!),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Quick one-tap event marks written as timeline-aligned clock anchors.
+class _EventMarks extends StatelessWidget {
+  const _EventMarks({required this.controller, required this.isDemo});
+
+  final CaptureTimerController controller;
+  final bool isDemo;
+
+  static const _marks = <(String, IconData, String)>[
+    ('exercise_start', Icons.directions_run_rounded, 'Exercise start'),
+    ('exercise_end', Icons.airline_seat_recline_normal_rounded, 'Exercise end'),
+    ('auscultation', Icons.hearing_rounded, 'Auscultation'),
+    ('cough', Icons.sick_outlined, 'Cough'),
+    ('wheeze', Icons.air_rounded, 'Wheeze'),
+    ('dyspnea', Icons.monitor_heart_outlined, 'Dyspnea'),
+    ('device_adjust', Icons.build_circle_outlined, 'Device adjustment'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final lastId = controller.lastMarkId;
+    final lastAt = controller.lastMarkAt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (id, icon, label) in _marks)
+              ActionChip(
+                key: Key('event-mark-$id'),
+                avatar: Icon(icon, size: 18),
+                label: Text(context.tr(label)),
+                onPressed: () => controller.recordMark(id),
+              ),
+          ],
+        ),
+        if (lastId != null && lastAt != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              context.trFormat(
+                'Last mark: {label} · {time}',
+                {
+                  'label': _markLabel(context, lastId),
+                  'time': CaptureTimerController.formatDuration(lastAt),
+                },
+              ),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _markLabel(BuildContext context, String id) {
+    if (id.startsWith('segment_')) {
+      return context.tr(id);
+    }
+    for (final (markId, _, label) in _marks) {
+      if (markId == id) return context.tr(label);
+    }
+    return id;
   }
 }
 

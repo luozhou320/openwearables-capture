@@ -187,9 +187,11 @@ class SensorRecorderProvider with ChangeNotifier {
     _notifyListenersIfActive();
   }
 
+  /// No-op on web: operator event marks are recorded as Android clock anchors.
+  Future<void> recordSessionMark(String markId) async {}
+
   /// Stops active web recording sessions and persists their buffered data.
-  Future<void> stopRecording(bool turnOffMic) async {
-    if (!_isRecording) {
+  Future<void> stopRecording(bool turnOffMic) async {    if (!_isRecording) {
       return;
     }
 

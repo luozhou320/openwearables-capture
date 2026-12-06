@@ -266,7 +266,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('正在录制'), findsOneWidget);
       expect(
-          find.byKey(const Key('fullscreen-stop-recording')), findsOneWidget);
+        find.byKey(const Key('fullscreen-stop-recording')),
+        findsOneWidget,
+      );
       await tester.ensureVisible(
         find.byKey(const Key('fullscreen-target-hr-segment')),
       );
@@ -285,6 +287,47 @@ void main() {
       timer.dispose();
       recorder.dispose();
     }
+  });
+
+  testWidgets('cockpit event marks and manual protocol timers', (tester) async {
+    final recorder = _FakeRecorder()..setDevices(_allReadyDevices);
+    final timer = CaptureTimerController()..bindRecorder(recorder);
+    await tester.pumpWidget(
+      _wrap(
+        recorder: recorder,
+        timer: timer,
+        onPrepare: () async {},
+        onCommit: () async => recorder.setRecording(true),
+      ),
+    );
+    await tester.tap(find.text('开始录制'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('session-start-now')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('正在录制'), findsOneWidget);
+
+    // Event marks card with the clinical quick marks.
+    expect(find.text('关键事件标记'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('event-mark-cough')));
+    await tester.tap(find.byKey(const Key('event-mark-cough')));
+    await tester.pump();
+    expect(timer.lastMarkId, 'cough');
+    expect(find.textContaining('最近标记'), findsOneWidget);
+
+    // Both manual timers are offered; recovery shows 5/10/15 min marks.
+    await tester.ensureVisible(
+      find.byKey(const Key('fullscreen-recovery-segment')),
+    );
+    await tester.tap(find.byKey(const Key('fullscreen-recovery-segment')));
+    await tester.pump();
+    expect(find.text('5 min'), findsOneWidget);
+    expect(find.text('10 min'), findsOneWidget);
+    expect(find.text('15 min'), findsOneWidget);
+    expect(timer.activeSegment?.kind, CaptureTimerSegmentKind.recovery);
+
+    timer.dispose();
+    recorder.dispose();
   });
 }
 

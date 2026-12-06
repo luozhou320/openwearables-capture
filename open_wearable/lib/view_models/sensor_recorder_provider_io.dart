@@ -1048,6 +1048,11 @@ class SensorRecorderProvider with ChangeNotifier {
     });
   }
 
+  /// Writes a timeline-aligned operator event mark (e.g. `cough`,
+  /// `segment_start_recovery`) as a clock anchor row, so the event can be
+  /// mapped onto every device's clock domain during offline analysis.
+  Future<void> recordSessionMark(String markId) => _anchor('mark_$markId');
+
   Future<void> _prepareWearableClock(
     Wearable wearable, {
     bool refresh = false,

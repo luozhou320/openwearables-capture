@@ -82,6 +82,20 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06 下午：采集中控台改造——心率码表统一、手动流程计时、关键事件打标
+
+应用户要求改造录制中控（`recording_session_screen.dart`）：心率码表与 Live Data 页保持一致；分段计时改为**两个手动计时器**（用户没看懂旧的自动分段逻辑）；新增关键事件一键打标。
+
+- **HR 码表统一**：`PolarHeartRateDial` 新增共享静态方法 `zoneColorsFor(brightness)` 与 `zoneLabelFor({bpm, zone, maximumBpm})`（'Z$n' / 'Above HRmax' / 'Below Z1'），Live Data 摘要与中控台 `_LiveHeartRate` 共用同一套色板与分区文案。
+- **双手动计时器**（`capture_timer_controller.dart`）：目标心率计时——看到心率稳定在 ≥80% HRmax 时手动点开始，进度条朝 6 分钟走（4 分钟前黄色警示、4–6 分钟窗口内绿色、6 分钟提示完成）；恢复计时——受试者歇下来时手动点开始，**5/10/15 分钟三个里程碑芯片**（未到灰 / 下一个黄+倒计时 / 已到绿勾），到点各自动打一次锚。idle 态显示"目标线 ≥ {threshold} bpm（80% 最大心率）· 当前 {now}"提示框，达标变绿并提示可以开始计时。
+- **关键事件打标**：新"关键事件标记"卡 7 个一键 chip——运动开始 / 运动结束·休息 / 听诊 / 咳嗽 / 喘鸣 / 气促 / 设备调整；底部显示"最近标记：{事件} · {会话时间}"。每次打标经新 API `SensorRecorderProvider.recordSessionMark(id)` → `recordClockAnchor('mark_$id')` 写入 research_observations.csv（type=clock_anchor）+ session.json clock_anchors——**与既有 30 秒时钟探针同一机制，离线分析可映射到各设备时钟域**。分段起跑/结束/里程碑也自动打标（`segment_start_targetHeartRate` 等）。web 端 provider 为 no-op。
+- **真机验证（demo 回放，含真 Polar 在场）发现两个真 bug 并修复**：
+  1. **HR 双数据源不一致**：demo 下码表读 DEMO-H10 合成流（72 bpm），目标线提示却读真实 Polar SDK（84 bpm），同屏两个心率。修复：统一 `_cockpitBpm(recorder, isDemo:)` 单一入口，码表/分区文案/目标线全部同源。
+  2. **滚动位置在点击间隙跳顶导致误触**（复现了 R08"目标分段自行开始"之谜的机制）：中控列每 250ms ticker + demo 20Hz 遥测持续重建，SingleChildScrollView 的滚动位置会在重建中复位到顶；操作者看到的布局与点击命中的布局不一致——一次"点咳嗽"实际命中了回滚后同坐标的"结束恢复计时"（分段被意外结束）。修复：State 持有 `ScrollController` + 显式 key（`cockpit-scroll`），滚动位置只由用户手势改变。复测：滚动后连续点 chip/按钮，页面纹丝不动、精确命中。
+- **测试**：308 项全绿、analyze 0 error/warning。新增 `test/view_models/capture_timer_controller_test.dart` 3 项（分段起止打锚、恢复 5/10/15 各打一次不重复、事件打标带会话时间+新会话重置）；recording_session_screen_test +1（事件标记卡+手动计时）；`_ControllableRecorder`（floating_capture_dock_test）补 `recordSessionMark` 覆写（其 noSuchMethod 重抛，新接口必须显式覆写）。
+- **装机**：APK SHA-256 `78ab4ab734fac587bef63e024affee2f7713afb9dc20a7c743de5781f37169cf`（`.research` 单版本）。demo 目录两次均核对 `data_source: synthetic_demo` 后删除。
+- **附带发现**：手机上存在一段 **R09**（`P001-V04-R09_2026-12-06T15-44-08`，18.5 分钟，physical_devices，audio+Polar 流，completed，0 条事件锚点），但 session.json 里 participant/visit 元数据为空且 expected_inputs 为空——与 R08 的完整元数据不一致，来历待与用户核对，未动。
+
 ### 2026-12-06：Asthlete 单版本首次四设备完整录制验证（P001-V04-R08，通过）
 
 在单版本 Asthlete（`.research` 包）上完成一次端到端真实录制：
