@@ -326,7 +326,7 @@ class _ConnectDevicesPageState extends State<ConnectDevicesPage> {
                   ),
                   title: const Text('Enable Microphone'),
                   subtitle: const Text(
-                    'OpenWearables can record audio from the device microphone for synchronized audio data. Grant microphone access to enable this.',
+                    'Asthlete can record audio from the device microphone for synchronized audio data. Grant microphone access to enable this.',
                   ),
                   trailing: PlatformElevatedButton(
                     onPressed: _requestMicPermission,

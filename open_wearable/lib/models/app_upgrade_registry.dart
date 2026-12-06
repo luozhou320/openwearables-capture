@@ -12,7 +12,7 @@ class AppUpgradeRegistry {
     AppUpgradeHighlight(
       version: '1.1.0',
       eyebrow: 'Welcome to our new look!',
-      title: 'A cleaner,\nmore capable OpenWearables app',
+      title: 'A cleaner,\nmore capable Asthlete app',
       summary:
           'Refined navigation, stronger device flows, and sharper tooling.',
       heroDescription:
@@ -60,12 +60,12 @@ class AppUpgradeRegistry {
     ),
     AppUpgradeHighlight(
       version: '1.2.0',
-      eyebrow: 'OpenWearables 1.2.0',
-      title: 'Automate OpenWearables\nwith the new connector',
+      eyebrow: 'Asthlete 1.2.0',
+      title: 'Automate Asthlete\nwith the new connector',
       summary:
           'Control the app over WebSocket and use your phone as a sensor source.',
       heroDescription:
-          'OpenWearables now includes a connector that exposes app control through a WebSocket API. '
+          'Asthlete now includes a connector that exposes app control through a WebSocket API. '
           'The Python API builds on that connection, making scripted workflows, external tools, '
           'and repeatable automation possible.',
       accentColor: Color(0xFF8F6A67),
@@ -105,7 +105,7 @@ class AppUpgradeRegistry {
     ),
     AppUpgradeHighlight(
       version: '1.3.0',
-      eyebrow: 'OpenWearables 1.3.0',
+      eyebrow: 'Asthlete 1.3.0',
       title: 'Record audio alongside\nyour sensor data',
       summary:
           'Capture microphone audio in the local recorder and export synchronized session files.',
@@ -144,7 +144,7 @@ class AppUpgradeRegistry {
     ),
     AppUpgradeHighlight(
       version: '1.4.0',
-      eyebrow: 'OpenWearables 1.4.0',
+      eyebrow: 'Asthlete 1.4.0',
       title: 'Tune live graphs\nwhile streams are running',
       summary:
           'Configure filters and channel visibility directly from live sensor graphs.',
@@ -181,12 +181,12 @@ class AppUpgradeRegistry {
     ),
     AppUpgradeHighlight(
       version: '1.5.0',
-      eyebrow: 'OpenWearables 1.5.0',
+      eyebrow: 'Asthlete 1.5.0',
       title: 'Labels and more control\nfor your OpenEarables',
       summary:
           'Label recordings, check the seal, tune microphones, and choose compatible devices.',
       heroDescription:
-          'OpenWearables 1.5.0 adds reusable recording labels, Seal Check, and microphone gain controls. '
+          'Asthlete 1.5.0 adds reusable recording labels, Seal Check, and microphone gain controls. '
           'Capability-aware device selection helps you start each app with a compatible wearable.',
       accentColor: Color(0xFF8F6A67),
       useHeroGradient: false,
@@ -219,12 +219,12 @@ class AppUpgradeRegistry {
     ),
     AppUpgradeHighlight(
       version: '1.6.0',
-      eyebrow: 'OpenWearables 1.6.0',
+      eyebrow: 'Asthlete 1.6.0',
       title: 'Faster streams,\nsmoother device workflows',
       summary:
           'Higher sensor throughput with OpenEarable firmware 2.3.0, clearer updates, and more reliable recording.',
       heroDescription:
-          'OpenWearables 1.6.0 supports faster Bluetooth sensor streaming with OpenEarable firmware 2.3.0. '
+          'Asthlete 1.6.0 supports faster Bluetooth sensor streaming with OpenEarable firmware 2.3.0. '
           'Your sensor units and recording formats stay the same.',
       accentColor: Color(0xFF8F6A67),
       useHeroGradient: false,

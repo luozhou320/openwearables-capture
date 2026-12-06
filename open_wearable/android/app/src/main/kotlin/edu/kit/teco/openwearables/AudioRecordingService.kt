@@ -36,8 +36,8 @@ class AudioRecordingService : Service() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
       val notification = builder
-        .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-        .setContentTitle("OpenWearables is recording audio")
+        .setSmallIcon(R.drawable.ic_stat_asthlete)
+        .setContentTitle("Asthlete is recording audio")
         .setContentText("Open the app to stop recording.")
         .setContentIntent(openApp)
         .setOngoing(true)

@@ -42,8 +42,8 @@ class ResearchRecordingService : Service() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
       val notification = builder
-        .setSmallIcon(android.R.drawable.ic_menu_save)
-        .setContentTitle("OpenWearables is recording sensors")
+        .setSmallIcon(R.drawable.ic_stat_asthlete)
+        .setContentTitle("Asthlete is recording sensors")
         .setContentText("Open the app to stop recording.")
         .setContentIntent(openApp).setOngoing(true).setOnlyAlertOnce(true)
         .setCategory(Notification.CATEGORY_SERVICE).build()
@@ -54,7 +54,7 @@ class ResearchRecordingService : Service() {
       }
       if (wakeLock == null) {
         wakeLock = getSystemService(PowerManager::class.java)
-          .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OpenWearables:ResearchCapture")
+          .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Asthlete:ResearchCapture")
           .apply { setReferenceCounted(false); acquire() }
       }
       receiver?.send(0, null)

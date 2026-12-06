@@ -9,7 +9,7 @@ Future<void> localRecorderShareFile(LocalRecorderRecordingFile file) async {
   await SharePlus.instance.share(
     ShareParams(
       files: [XFile(file.path, mimeType: file.mimeType)],
-      subject: 'OpenWearables Recording File',
+      subject: 'Asthlete Recording File',
     ),
   );
 }
@@ -24,7 +24,7 @@ Future<void> localRecorderShareFolder(
   await SharePlus.instance.share(
     ShareParams(
       files: [XFile(archive.path, mimeType: 'application/zip')],
-      subject: 'OpenWearables Recording',
+      subject: 'Asthlete Recording',
     ),
   );
 }

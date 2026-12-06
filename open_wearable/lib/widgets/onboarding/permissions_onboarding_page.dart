@@ -15,7 +15,7 @@ class PermissionsWelcomePage extends StatelessWidget {
   });
 
   static const String _appIconAsset =
-      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png';
+      'assets/branding/AppIcon_1024x1024.png';
 
   final WidgetBuilder nextPageBuilder;
 
@@ -60,7 +60,7 @@ class PermissionsWelcomePage extends StatelessWidget {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'Welcome to OpenWearables',
+                          'Welcome to Asthlete',
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -68,7 +68,7 @@ class PermissionsWelcomePage extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'OpenWearables supports research and development of the next generation wearable applications by helping you connect devices, inspect live sensor data, and record synchronized sessions.',
+                          'Asthlete supports respiratory and physiological wearable research by helping you connect devices, inspect live sensor data, and record synchronized sessions.',
                           style: theme.textTheme.bodyMedium,
                           textAlign: TextAlign.center,
                         ),
@@ -151,7 +151,7 @@ class _SupportEmailTextState extends State<_SupportEmailText> {
         children: [
           const TextSpan(
             text:
-                'Thank you for trusting OpenWearables. If you have any questions or run into problems, reach out to ',
+                'Thank you for using Asthlete. For upstream OpenWearables support, reach out to ',
           ),
           TextSpan(
             text: 'info@openwearables.com',

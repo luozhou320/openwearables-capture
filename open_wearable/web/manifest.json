@@ -1,11 +1,11 @@
 {
-     "name": "OpenWearables",
-     "short_name": "OpenWearables",
+     "name": "Asthlete",
+     "short_name": "Asthlete",
      "start_url": ".",
      "display": "standalone",
-     "background_color": "#0175C2",
-     "theme_color": "#0175C2",
-     "description": "OpenWearables app.",
+     "background_color": "#0B0E11",
+     "theme_color": "#1331AD",
+     "description": "Asthlete app.",
      "orientation": "portrait-primary",
      "prefer_related_applications": false,
      "icons": [

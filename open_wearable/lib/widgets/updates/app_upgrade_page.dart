@@ -456,7 +456,7 @@ class _HeroAppIcon extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(42),
         child: Image.asset(
-          'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+          'assets/branding/AppIcon_1024x1024.png',
           fit: BoxFit.cover,
         ),
       ),

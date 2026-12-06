@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
@@ -119,7 +117,7 @@ class _AboutPageState extends State<_AboutPage> {
   static final Uri _tecoUri = Uri.parse('https://teco.edu');
   static final Uri _openWearablesUri = Uri.parse('https://openwearables.com');
   static const String _aboutAttribution =
-      'The OpenWearables App is developed and maintained by the TECO research group at the Karlsruhe Institute of Technology and OpenWearables.';
+      'Asthlete is a respiratory and wearable sensor capture app built on the open-source OpenWearables platform (TECO research group, Karlsruhe Institute of Technology).';
 
   @override
   void initState() {
@@ -171,7 +169,7 @@ class _AboutPageState extends State<_AboutPage> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: Image.asset(
-                          'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+                          'assets/branding/AppIcon_1024x1024.png',
                           width: 44,
                           height: 44,
                           fit: BoxFit.cover,
@@ -180,7 +178,7 @@ class _AboutPageState extends State<_AboutPage> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'OpenWearables App',
+                          'Asthlete',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -288,9 +286,8 @@ class _AboutPageState extends State<_AboutPage> {
                       const SizedBox(height: 6),
                       _AboutExternalLink(
                         icon: Icons.language_rounded,
-                        title: 'OpenWearables',
+                        title: 'Upstream OpenWearables',
                         urlText: 'openwearables.com',
-                        trailing: const _OpenWearablesFloatingBadge(),
                         onTap: () => _openExternalUrl(
                           context,
                           uri: _openWearablesUri,
@@ -486,7 +483,7 @@ class _OpenSourceLicensesPageState extends State<_OpenSourceLicensesPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'The OpenWearables App uses third-party open source software. '
+                        'Asthlete uses third-party open source software. '
                         'This list provides the required license notices and '
                         'credits for those dependencies.',
                         style: theme.textTheme.bodyMedium?.copyWith(
@@ -593,14 +590,12 @@ class _AboutExternalLink extends StatelessWidget {
   final IconData icon;
   final String title;
   final String urlText;
-  final Widget? trailing;
   final VoidCallback onTap;
 
   const _AboutExternalLink({
     required this.icon,
     required this.title,
     required this.urlText,
-    this.trailing,
     required this.onTap,
   });
 
@@ -644,80 +639,6 @@ class _AboutExternalLink extends StatelessWidget {
                       ),
                     ),
                   ],
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OpenWearablesFloatingBadge extends StatelessWidget {
-  const _OpenWearablesFloatingBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final badgeBorderRadius = BorderRadius.circular(999);
-    return ClipRRect(
-      borderRadius: badgeBorderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(
-            5,
-            5,
-            9,
-            5,
-          ),
-          decoration: BoxDecoration(
-            color: const Color.fromRGBO(69, 69, 69, 0.40),
-            borderRadius: badgeBorderRadius,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.22),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2FB26F),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: const Color(0xFF5ED394),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.check_rounded,
-                  size: 10,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Text(
-                'OpenWearables',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: theme.textTheme.labelSmall?.fontSize ?? 11,
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.1,
                 ),
               ),
             ],

@@ -23,11 +23,19 @@ class _StartupLoadingPageState extends State<StartupLoadingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      body: const SizedBox.expand(),
+      backgroundColor: const Color(0xFF0B0E11),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 48),
+          child: Image.asset(
+            'assets/branding/asthlete_lockup_dark.png',
+            width: 220,
+            fit: BoxFit.contain,
+            semanticLabel: 'Asthlete',
+          ),
+        ),
+      ),
     );
   }
 }

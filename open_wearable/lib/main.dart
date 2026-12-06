@@ -1103,7 +1103,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              title: 'OpenWearables',
+              title: 'Asthlete',
             ),
           ),
         ),

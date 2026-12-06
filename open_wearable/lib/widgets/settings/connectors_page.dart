@@ -330,7 +330,7 @@ class _ConnectorsPageState extends State<ConnectorsPage> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Expose OpenWearables features for external tools.',
+                          'Expose Asthlete features for external tools.',
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
                                     color: Theme.of(context)
@@ -418,7 +418,7 @@ class _ConnectorsPageState extends State<ConnectorsPage> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Expose the OpenWearables Flutter API over JSON messages.',
+                        'Expose the Asthlete Flutter API over JSON messages.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),
