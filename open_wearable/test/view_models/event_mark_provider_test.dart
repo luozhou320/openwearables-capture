@@ -40,8 +40,11 @@ void main() {
     await _flush();
 
     expect(provider.addMark('   '), isNull);
-    expect(provider.addMark('Cough'), isNull,
-        reason: 'Duplicates of a builtin label are rejected.');
+    expect(
+      provider.addMark('Cough'),
+      isNull,
+      reason: 'Duplicates of a builtin label are rejected.',
+    );
 
     final added = provider.addMark(' 吸入剂 ');
     expect(added, isNotNull);
@@ -66,8 +69,11 @@ void main() {
 
     provider.removeMark('cough');
     expect(provider.marks.any((mark) => mark.id == 'cough'), isFalse);
-    expect(provider.byId('cough'), isNotNull,
-        reason: 'A just-deleted mark must stay displayable.');
+    expect(
+      provider.byId('cough'),
+      isNotNull,
+      reason: 'A just-deleted mark must stay displayable.',
+    );
 
     provider.restoreDefaults();
     expect(provider.marks.length, EventMarkProvider.defaults.length);
@@ -100,5 +106,40 @@ void main() {
     final provider = EventMarkProvider();
     await _flush();
     expect(provider.marks.length, EventMarkProvider.defaults.length);
+  });
+
+  test('reorder moves a mark and persists the new order', () async {
+    SharedPreferences.setMockInitialValues({});
+    final provider = EventMarkProvider();
+    await _flush();
+
+    // onReorderItem semantics: the index already accounts for the removed
+    // item, so moving index 0 to final position 2 is a plain (0, 2).
+    provider.reorder(0, 2);
+    expect(
+      provider.marks.map((mark) => mark.id),
+      [
+        'exercise_end',
+        'auscultation',
+        'exercise_start',
+        'cough',
+        'wheeze',
+        'dyspnea',
+        'device_adjust',
+      ],
+    );
+
+    // No-op and out-of-range calls leave the order untouched.
+    provider.reorder(0, 0);
+    provider.reorder(-1, 2);
+    provider.reorder(99, 0);
+    expect(provider.marks.first.id, 'exercise_end');
+
+    await _flush();
+    final prefs = await SharedPreferences.getInstance();
+    final decoded =
+        jsonDecode(prefs.getString('cockpit_event_marks_v1')!) as List;
+    expect((decoded.first as Map)['id'], 'exercise_end');
+    expect((decoded[2] as Map)['id'], 'exercise_start');
   });
 }

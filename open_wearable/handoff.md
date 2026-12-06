@@ -82,6 +82,23 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06 深夜③：事件标记可排序+设置页常驻入口；麦克风增益左右耳研究默认值
+
+用户两条优化：①事件标签管理要支持调整前后顺序，且不开录制也要有管理入口；②OpenEarable 增益默认值——左耳 Inner 0dB、右耳 Inner -12dB、Outer 双耳 +12dB。
+
+- **事件标记**：
+  - `EventMarkProvider.reorder(oldIndex, newIndex)`：采用 Flutter 3.47 的 `onReorderItem` 语义（框架已按移除项调整过索引，provider 内纯 remove+insert；旧的 `onReorder` 已弃用勿用），改动即持久化。
+  - 管理面板抽成公共组件 `lib/widgets/common/event_mark_manager.dart`（`showEventMarkManager(context)` / `EventMarkManagerSheet` / `eventMarkIcon`）：列表改 `ReorderableListView.builder`（`buildDefaultDragHandles: false` + 行尾拖柄 `event-mark-drag-<id>`），原有 key（row/delete/name-field/add/restore-defaults）全部保留；录制 cockpit 的「Manage marks」chip 与**设置页新入口**（Participant 之下，key `settings-event-marks`）共用同一面板——不开录制也能管标记。
+  - 新词条：'Reorder, add, or remove cockpit marks' → '调整顺序、添加或删除采集标记'。
+- **麦克风增益左右默认**（`microphone_gain_controls.dart`）：
+  - **Reset 改为按耳别各写各的研究默认**：Outer 双耳 +12dB（0x20）、Inner 左 0dB（0x40）/ 右 -12dB（0x60，`dbToRegister(-12)`）；耳别经 `StereoDevice.position` 读取（2s 超时；读不到位置回退旧行为双耳 +12/+12，与既有单测一致）。Reset 按钮加 tooltip 说明默认值。
+  - `_writeGain({pairedGain})`：**手动滑杆保持"同值写双耳"的保守语义不变**；仅 Reset 给配对耳写它自己的默认。
+  - 「Left and right gains differ」告警升级：双耳一致（旧规则）**或**各自命中本耳研究默认（新规则，需两侧 position 都已知且不同）都算同步——研究默认本身左右不同，不再误报；左右互换仍会告警（有测试）。
+  - **默认只在操作员点 Reset 时写入**；App 不会自动改耳机现有配置（遵守"不改用户已配好的参数"）。
+- **测试**：全量 327 项通过、analyze 0 error/warning（新代码 0 info）。新增 provider reorder 1 项、面板拖柄/删除/添加 3 项（`test/widgets/common/event_mark_manager_test.dart`）、增益左右默认写入/默认不误报/互换仍报 3 项。测试基建两点：①`testWidgets` 假时钟下 `await Future.delayed` 永不完成——widget 测试里等 provider 加载要用 `pumpAndSettle`，不能抄纯 Dart 测试的 `_flush()`；②面板列表限高 35% 屏高，默认 800×600 测试面会懒加载掉屏外行，断言前先把测试面设为手机尺寸（1080×2400）。
+- **真机验证（无线 adb）**：设置页 Event marks 入口在 Participant 下方、面板正常打开（7 行+拖柄）；拖拽 Cough 到 Wheeze 下方生效；Restore defaults 恢复默认顺序并复核。**增益 Reset 整机验证通过**：双耳出厂值均 +12/+12 联动 → 左耳详情页 Reset 后 Outer +12 / Inner 0 dB、右耳 Reset 后 Outer +12 / Inner **-12** dB（-12 这个结果本身证明耳别识别正确），均自动解除联动、无错误提示；退出重进重新从固件读回，两耳值保持——写入真实生效。注意：新壳里可达的是**单耳详情页**的增益控件（`device_detail_page.dart`，无 pairedDevice，Reset 只写本耳）；配对合并控件（`devices_page.dart` 的 `_PairedDeviceSheet`，左主右配）在新壳暂不可达，其"一次 Reset 写双耳"路径有单测覆盖。
+- APK SHA-256 `d95da2abf03be57d93f8129cc7e3863b6590f140e8f7a9b171434fa81286a67b`，单版本包（无并存标志），已装 `edu.kit.teco.openWearable.research`。
+
 ### 2026-12-06 深夜②：dock「实时数据」改「实时」+ 数据页按受试者/日期筛选
 
 用户两条修改：①dock 栏「实时数据」标签太长改「实时」；②数据页要支持按受试者姓名、采集日期等多种条件筛选。

@@ -15,6 +15,7 @@ import 'package:open_wearable/widgets/connector_branding.dart';
 import 'package:open_wearable/widgets/recording_activity_indicator.dart';
 import 'package:open_wearable/widgets/sensors/sensor_page_spacing.dart';
 
+import '../common/event_mark_manager.dart';
 import 'research_participant_dialog.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -64,6 +65,13 @@ class SettingsPage extends StatelessWidget {
                 context.read<SensorRecorderProvider>(),
               ),
             ),
+          _QuickActionTile(
+            key: const Key('settings-event-marks'),
+            icon: Icons.label_outline_rounded,
+            title: context.tr('Event marks'),
+            subtitle: context.tr('Reorder, add, or remove cockpit marks'),
+            onTap: () => showEventMarkManager(context),
+          ),
           _QuickActionTile(
             icon: Icons.tune_rounded,
             title: context.tr('General settings'),
@@ -737,6 +745,7 @@ class _QuickActionTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   const _QuickActionTile({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,

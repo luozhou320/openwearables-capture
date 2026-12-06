@@ -118,6 +118,20 @@ class EventMarkProvider extends ChangeNotifier {
     unawaited(_persist());
   }
 
+  /// Moves a mark to a new position (ReorderableListView.onReorderItem
+  /// semantics: the framework has already adjusted the index for the
+  /// removed item, so this is a plain remove-then-insert).
+  void reorder(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _marks.length) return;
+    if (newIndex < 0 || newIndex >= _marks.length) return;
+    if (newIndex == oldIndex) return;
+    final updated = List<EventMark>.of(_marks);
+    updated.insert(newIndex, updated.removeAt(oldIndex));
+    _marks = updated;
+    notifyListeners();
+    unawaited(_persist());
+  }
+
   void restoreDefaults() {
     _marks = List.of(defaults);
     notifyListeners();

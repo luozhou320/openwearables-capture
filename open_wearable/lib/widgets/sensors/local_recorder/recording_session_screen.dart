@@ -12,6 +12,7 @@ import 'package:open_wearable/view_models/event_mark_provider.dart';
 import 'package:open_wearable/view_models/label_group_provider.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
+import 'package:open_wearable/widgets/common/event_mark_manager.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/labels/active_label_bar.dart';
 import 'package:open_wearable/widgets/sensors/values/polar_heart_rate_summary.dart';
 import 'package:provider/provider.dart';
@@ -1533,25 +1534,13 @@ class _SegmentTimeline extends StatelessWidget {
 
 /// Quick one-tap event marks written as timeline-aligned clock anchors.
 /// The list is operator-maintained via [EventMarkProvider]: the built-ins
-/// can be removed, and custom marks added, from the manage sheet.
+/// can be removed, reordered, and custom marks added — here in the cockpit
+/// or anytime from Settings (both open the shared manager sheet).
 class _EventMarks extends StatelessWidget {
   const _EventMarks({required this.controller, required this.isDemo});
 
   final CaptureTimerController controller;
   final bool isDemo;
-
-  static const _builtinIcons = <String, IconData>{
-    'exercise_start': Icons.directions_run_rounded,
-    'exercise_end': Icons.airline_seat_recline_normal_rounded,
-    'auscultation': Icons.hearing_rounded,
-    'cough': Icons.sick_outlined,
-    'wheeze': Icons.air_rounded,
-    'dyspnea': Icons.monitor_heart_outlined,
-    'device_adjust': Icons.build_circle_outlined,
-  };
-
-  static IconData iconFor(EventMark mark) =>
-      _builtinIcons[mark.id] ?? Icons.label_outline_rounded;
 
   @override
   Widget build(BuildContext context) {
@@ -1570,7 +1559,7 @@ class _EventMarks extends StatelessWidget {
             for (final mark in marks)
               ActionChip(
                 key: Key('event-mark-${mark.id}'),
-                avatar: Icon(iconFor(mark), size: 18),
+                avatar: Icon(eventMarkIcon(mark), size: 18),
                 label: Text(
                   mark.builtin ? context.tr(mark.label) : mark.label,
                 ),
@@ -1580,7 +1569,7 @@ class _EventMarks extends StatelessWidget {
               key: const Key('event-marks-manage'),
               avatar: const Icon(Icons.tune_rounded, size: 18),
               label: Text(context.tr('Manage marks')),
-              onPressed: () => _showManager(context),
+              onPressed: () => showEventMarkManager(context),
             ),
           ],
         ),
@@ -1603,149 +1592,6 @@ class _EventMarks extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-
-  void _showManager(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-        ),
-        child: const _EventMarkManager(),
-      ),
-    );
-  }
-}
-
-/// Bottom sheet to maintain the cockpit event marks: delete any mark, add
-/// custom ones, or restore the study defaults. Changes persist immediately.
-class _EventMarkManager extends StatefulWidget {
-  const _EventMarkManager();
-
-  @override
-  State<_EventMarkManager> createState() => _EventMarkManagerState();
-}
-
-class _EventMarkManagerState extends State<_EventMarkManager> {
-  final TextEditingController _nameController = TextEditingController();
-  bool _showNameError = false;
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _add() {
-    final added = context.read<EventMarkProvider>().addMark(_nameController.text);
-    setState(() => _showNameError = added == null);
-    if (added != null) _nameController.clear();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final marks = context.watch<EventMarkProvider>().marks;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              context.tr('Manage marks'),
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            // Flexible (not a fixed fraction alone) so the list shrinks when
-            // the keyboard pushes the sheet up instead of overflowing.
-            Flexible(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.35,
-                ),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: marks.length,
-                  itemBuilder: (context, index) {
-                    final mark = marks[index];
-                    return ListTile(
-                      key: Key('event-mark-row-${mark.id}'),
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(_EventMarks.iconFor(mark)),
-                      title: Text(
-                        mark.builtin ? context.tr(mark.label) : mark.label,
-                      ),
-                      trailing: IconButton(
-                        key: Key('event-mark-delete-${mark.id}'),
-                        tooltip: context.trFormat(
-                          'Delete mark {label}',
-                          {
-                            'label': mark.builtin
-                                ? context.tr(mark.label)
-                                : mark.label,
-                          },
-                        ),
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        onPressed: () => context
-                            .read<EventMarkProvider>()
-                            .removeMark(mark.id),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const Key('event-mark-name-field'),
-                    controller: _nameController,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _add(),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      labelText: context.tr('Mark name'),
-                      errorText: _showNameError
-                          ? context.tr('Name is empty or already used')
-                          : null,
-                    ),
-                    onChanged: (_) {
-                      if (_showNameError) setState(() => _showNameError = false);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  key: const Key('event-mark-add'),
-                  onPressed: _add,
-                  icon: const Icon(Icons.add_rounded),
-                  label: Text(context.tr('Add')),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                key: const Key('event-marks-restore-defaults'),
-                onPressed: () =>
-                    context.read<EventMarkProvider>().restoreDefaults(),
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: Text(context.tr('Restore defaults')),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

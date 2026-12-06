@@ -307,6 +307,7 @@ class AppL10n {
     'Last mark: {label} · {time}': '最近标记：{label} · {time}',
     '{minute} min': '{minute} 分',
     'Manage marks': '管理标记',
+    'Reorder, add, or remove cockpit marks': '调整顺序、添加或删除采集标记',
     'Mark name': '标记名称',
     'Restore defaults': '恢复默认',
     'Name is empty or already used': '名称为空或已存在',

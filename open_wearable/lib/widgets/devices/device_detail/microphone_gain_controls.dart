@@ -134,13 +134,17 @@ class _MicrophoneGainControlsState extends State<MicrophoneGainControls> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _loading || _writing ? null : _resetToDefault,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
+                child: Tooltip(
+                  message: 'Study defaults: Outer +12 dB both ears, '
+                      'Inner 0 dB left / -12 dB right',
+                  child: OutlinedButton.icon(
+                    onPressed: _loading || _writing ? null : _resetToDefault,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
+                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                    label: const Text('Reset'),
                   ),
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('Reset'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -232,6 +236,11 @@ class _MicrophoneGainControlsState extends State<MicrophoneGainControls> {
       final gain = await manager.getMicrophoneGain();
       final pairedGain =
           hasPairedTarget ? await pairedManager.getMicrophoneGain() : null;
+      final selfPosition =
+          pairedGain != null ? await _devicePositionOf(widget.device) : null;
+      final pairedPosition = pairedGain != null
+          ? await _devicePositionOf(widget.pairedDevice)
+          : null;
       if (!mounted) return;
 
       final outerRegister = _outerRegisterFrom(gain);
@@ -245,8 +254,8 @@ class _MicrophoneGainControlsState extends State<MicrophoneGainControls> {
           _lastOuterRegister = outerRegister;
           _lastInnerRegister = innerRegister;
         }
-        _pairedOutOfSync =
-            pairedGain != null && !_sameMicrophoneGain(gain, pairedGain);
+        _pairedOutOfSync = pairedGain != null &&
+            !_earsInSync(gain, pairedGain, selfPosition, pairedPosition);
         _loading = false;
       });
     } catch (_) {
@@ -256,11 +265,6 @@ class _MicrophoneGainControlsState extends State<MicrophoneGainControls> {
         _error = 'Could not read microphone gain.';
       });
     }
-  }
-
-  bool _sameMicrophoneGain(MicrophoneGain first, MicrophoneGain second) {
-    return _outerRegisterFrom(first) == _outerRegisterFrom(second) &&
-        _innerRegisterFrom(first) == _innerRegisterFrom(second);
   }
 
   void _setLinked(bool linked) {
@@ -316,18 +320,27 @@ class _MicrophoneGainControlsState extends State<MicrophoneGainControls> {
   }
 
   Future<void> _resetToDefault() async {
+    // Study defaults are per ear: Outer +12 dB on both, Inner 0 dB left and
+    // -12 dB right. Each ear must therefore be written its own gain.
+    final selfPosition = await _devicePositionOf(widget.device);
+    final pairedPosition =
+        _hasPairedTarget ? await _devicePositionOf(widget.pairedDevice) : null;
+    if (!mounted) return;
+    final selfGain = _studyDefaultGain(selfPosition);
     setState(() {
-      _outerRegister = MicrophoneGain.defaultRegister;
-      _innerRegister = MicrophoneGain.defaultRegister;
-      _lastOuterRegister = MicrophoneGain.defaultRegister;
-      _lastInnerRegister = MicrophoneGain.defaultRegister;
-      _linked = true;
+      _outerRegister = _outerRegisterFrom(selfGain);
+      _innerRegister = _innerRegisterFrom(selfGain);
+      _lastOuterRegister = _outerRegister;
+      _lastInnerRegister = _innerRegister;
+      _linked = _outerRegister == _innerRegister;
       _muted = false;
     });
-    await _writeGain();
+    await _writeGain(
+      pairedGain: _hasPairedTarget ? _studyDefaultGain(pairedPosition) : null,
+    );
   }
 
-  Future<void> _writeGain() async {
+  Future<void> _writeGain({MicrophoneGain? pairedGain}) async {
     final manager = _manager;
     if (manager == null) {
       return;
@@ -345,7 +358,9 @@ class _MicrophoneGainControlsState extends State<MicrophoneGainControls> {
       );
       await manager.setMicrophoneGain(gain);
       if (_hasPairedTarget) {
-        await _pairedManager!.setMicrophoneGain(gain);
+        // Manual slider edits mirror the same gain to both ears; a reset
+        // passes the paired ear's own study default instead.
+        await _pairedManager!.setMicrophoneGain(pairedGain ?? gain);
       }
       if (!mounted) return;
       setState(() {
@@ -371,6 +386,57 @@ class _MicrophoneGainControlsState extends State<MicrophoneGainControls> {
 int _outerRegisterFrom(MicrophoneGain gain) => gain.outerRegister;
 
 int _innerRegisterFrom(MicrophoneGain gain) => gain.innerRegister;
+
+bool _sameMicrophoneGain(MicrophoneGain first, MicrophoneGain second) {
+  return _outerRegisterFrom(first) == _outerRegisterFrom(second) &&
+      _innerRegisterFrom(first) == _innerRegisterFrom(second);
+}
+
+/// Study default inner gain per ear: 0 dB left, -12 dB right (outer stays at
+/// the firmware default +12 dB on both). An unknown ear position falls back
+/// to the firmware default for both registers.
+int _studyDefaultInnerRegister(DevicePosition? position) =>
+    switch (position) {
+      DevicePosition.left => MicrophoneGain.zeroDbRegister,
+      DevicePosition.right => MicrophoneGain.dbToRegister(-12),
+      null => MicrophoneGain.defaultRegister,
+    };
+
+MicrophoneGain _studyDefaultGain(DevicePosition? position) =>
+    _microphoneGainFromRegisters(
+      outerRegister: MicrophoneGain.defaultRegister,
+      innerRegister: _studyDefaultInnerRegister(position),
+    );
+
+/// The pair counts as in sync when both ears carry the identical gain
+/// (legacy uniform setup) or when each ear matches its own study default —
+/// the study configuration intentionally differs between left and right.
+bool _earsInSync(
+  MicrophoneGain self,
+  MicrophoneGain paired,
+  DevicePosition? selfPosition,
+  DevicePosition? pairedPosition,
+) {
+  if (_sameMicrophoneGain(self, paired)) return true;
+  if (selfPosition == null ||
+      pairedPosition == null ||
+      selfPosition == pairedPosition) {
+    return false;
+  }
+  return _sameMicrophoneGain(self, _studyDefaultGain(selfPosition)) &&
+      _sameMicrophoneGain(paired, _studyDefaultGain(pairedPosition));
+}
+
+Future<DevicePosition?> _devicePositionOf(Wearable? device) async {
+  try {
+    return await device
+        ?.getCapability<StereoDevice>()
+        ?.position
+        .timeout(const Duration(seconds: 2));
+  } catch (_) {
+    return null;
+  }
+}
 
 MicrophoneGain _microphoneGainFromRegisters({
   required int outerRegister,

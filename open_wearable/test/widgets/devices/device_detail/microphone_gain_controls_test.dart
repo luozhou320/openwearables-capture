@@ -276,6 +276,136 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
   });
+
+  testWidgets('reset writes the per-ear study defaults to both devices', (
+    tester,
+  ) async {
+    final leftManager = _FakeMicrophoneGainManager(
+      const MicrophoneGain.stereo(MicrophoneGain.defaultRegister),
+    );
+    final rightManager = _FakeMicrophoneGainManager(
+      const MicrophoneGain.stereo(MicrophoneGain.defaultRegister),
+    );
+    final left = _FakeWearable(
+      leftManager,
+      deviceId: 'left-device',
+      position: DevicePosition.left,
+    );
+    final right = _FakeWearable(
+      rightManager,
+      deviceId: 'right-device',
+      position: DevicePosition.right,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MicrophoneGainControls(
+            device: left,
+            pairedDevice: right,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+
+    // Outer +12 dB on both ears; Inner 0 dB left, -12 dB right.
+    expect(leftManager.writes, hasLength(1));
+    expect(leftManager.writes.single.outerRegister, 0x20);
+    expect(leftManager.writes.single.innerRegister, 0x40);
+    expect(rightManager.writes, hasLength(1));
+    expect(rightManager.writes.single.outerRegister, 0x20);
+    expect(rightManager.writes.single.innerRegister, 0x60);
+
+    // The control shows the left ear: +12 dB outer, 0 dB inner, unlinked.
+    expect(find.text('+12 dB'), findsOneWidget);
+    expect(find.text('0 dB'), findsOneWidget);
+    expect(find.byIcon(Icons.link_off_rounded), findsOneWidget);
+    expect(
+      find.byKey(const Key('microphone-gain-mismatch-warning')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('per-ear study defaults do not raise the out-of-sync warning', (
+    tester,
+  ) async {
+    final leftManager = _FakeMicrophoneGainManager(
+      const MicrophoneGain(outerRegister: 0x20, innerRegister: 0x40),
+    );
+    final rightManager = _FakeMicrophoneGainManager(
+      const MicrophoneGain(outerRegister: 0x20, innerRegister: 0x60),
+    );
+    final left = _FakeWearable(
+      leftManager,
+      deviceId: 'left-device',
+      position: DevicePosition.left,
+    );
+    final right = _FakeWearable(
+      rightManager,
+      deviceId: 'right-device',
+      position: DevicePosition.right,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MicrophoneGainControls(
+            device: left,
+            pairedDevice: right,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('microphone-gain-mismatch-warning')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('swapped per-ear defaults still raise the out-of-sync warning', (
+    tester,
+  ) async {
+    // Left ear carries the right-ear default and vice versa: still a mismatch.
+    final leftManager = _FakeMicrophoneGainManager(
+      const MicrophoneGain(outerRegister: 0x20, innerRegister: 0x60),
+    );
+    final rightManager = _FakeMicrophoneGainManager(
+      const MicrophoneGain(outerRegister: 0x20, innerRegister: 0x40),
+    );
+    final left = _FakeWearable(
+      leftManager,
+      deviceId: 'left-device',
+      position: DevicePosition.left,
+    );
+    final right = _FakeWearable(
+      rightManager,
+      deviceId: 'right-device',
+      position: DevicePosition.right,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MicrophoneGainControls(
+            device: left,
+            pairedDevice: right,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('microphone-gain-mismatch-warning')),
+      findsOneWidget,
+    );
+  });
 }
 
 class _FakeMicrophoneGainManager implements MicrophoneGainManager {
@@ -294,15 +424,37 @@ class _FakeMicrophoneGainManager implements MicrophoneGainManager {
   }
 }
 
+class _FakeStereoDevice implements StereoDevice {
+  _FakeStereoDevice(this._position);
+
+  final DevicePosition _position;
+
+  @override
+  Future<DevicePosition?> get position async => _position;
+
+  @override
+  Future<StereoDevice?> get pairedDevice async => null;
+
+  @override
+  Future<void> pair(StereoDevice device) async {}
+
+  @override
+  Future<void> unpair() async {}
+}
+
 class _FakeWearable extends Wearable {
   _FakeWearable(
     MicrophoneGainManager manager, {
     required this.deviceId,
+    DevicePosition? position,
   }) : super(
           name: 'OpenEarable-2-L',
           disconnectNotifier: WearableDisconnectNotifier(),
         ) {
     registerCapability<MicrophoneGainManager>(manager);
+    if (position != null) {
+      registerCapability<StereoDevice>(_FakeStereoDevice(position));
+    }
   }
 
   @override
