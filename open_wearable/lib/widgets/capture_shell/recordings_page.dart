@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_platform_widgets/flutter_platform_widgets.dart';
 import 'package:logger/logger.dart';
 import 'package:open_wearable/l10n/app_l10n.dart';
+import 'package:open_wearable/models/research_participant_registry.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_dialogs.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/local_recorder_empty_state_card.dart';
@@ -14,7 +15,26 @@ import 'package:provider/provider.dart';
 
 final _logger = Logger();
 
-/// Data tab: every recording folder with share, open and delete actions.
+/// Parses the participant id out of a recording folder name, e.g.
+/// `OpenWearables_Recording_P001-V04-R08_2026-12-06T15-37-11.810245`
+/// → `P001`. Returns null for unnamed (e.g. demo) recordings.
+String? recordingFolderParticipantId(String folderName) {
+  final match = RegExp(
+    r'^OpenWearables_Recording_(.+)-V\d+-R\d+_\d{4}-\d{2}-\d{2}T',
+  ).firstMatch(folderName);
+  return match?.group(1);
+}
+
+/// Parses the capture date (`yyyy-MM-dd`) out of a recording folder name.
+/// Returns null when the name carries no timestamp (very old folders).
+String? recordingFolderDate(String folderName) {
+  final match =
+      RegExp(r'_(\d{4}-\d{2}-\d{2})T\d{2}-\d{2}-\d{2}').firstMatch(folderName);
+  return match?.group(1);
+}
+
+/// Data tab: every recording folder with share, open and delete actions,
+/// filterable by participant and capture date.
 class RecordingsPage extends StatefulWidget {
   const RecordingsPage({super.key, this.refreshSignal});
 
@@ -27,8 +47,13 @@ class RecordingsPage extends StatefulWidget {
 }
 
 class _RecordingsPageState extends State<RecordingsPage> {
+  static const _all = 'all';
+  static const _unassigned = 'none';
+
   List<LocalRecorderRecordingFolder> _recordings = [];
   final Set<String> _expandedFolders = {};
+  String _participantFilter = _all;
+  String _dateFilter = _all;
 
   @override
   void initState() {
@@ -60,11 +85,100 @@ class _RecordingsPageState extends State<RecordingsPage> {
     setState(() => _recordings = recordings);
   }
 
+  bool _matches(
+    LocalRecorderRecordingFolder folder, {
+    required String participantFilter,
+    required String dateFilter,
+  }) {
+    final participantId = recordingFolderParticipantId(folder.name);
+    if (participantFilter == _unassigned && participantId != null) {
+      return false;
+    }
+    if (participantFilter != _all &&
+        participantFilter != _unassigned &&
+        participantId != participantFilter) {
+      return false;
+    }
+    if (dateFilter != _all && recordingFolderDate(folder.name) != dateFilter) {
+      return false;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isRecording = context.select<SensorRecorderProvider, bool>(
       (recorder) => recorder.isRecording,
     );
+    final registry = context.select<SensorRecorderProvider,
+        ResearchParticipantRegistry>((recorder) => recorder.participants);
+
+    final participantIds = <String>{
+      for (final folder in _recordings)
+        if (recordingFolderParticipantId(folder.name) case final id?) id,
+    }.toList()
+      ..sort();
+    final hasUnassigned = _recordings.any(
+      (folder) => recordingFolderParticipantId(folder.name) == null,
+    );
+    final dates = <String>{
+      for (final folder in _recordings)
+        if (recordingFolderDate(folder.name) case final date?) date,
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
+
+    // A deleted recording can take its filter value with it; render as
+    // "all" until the user picks again (the stored value stays harmless).
+    final participantFilter = switch (_participantFilter) {
+      _all => _all,
+      _unassigned => hasUnassigned ? _unassigned : _all,
+      final value => participantIds.contains(value) ? value : _all,
+    };
+    final dateFilter =
+        _dateFilter != _all && !dates.contains(_dateFilter) ? _all : _dateFilter;
+
+    final filtered = _recordings
+        .where(
+          (folder) => _matches(
+            folder,
+            participantFilter: participantFilter,
+            dateFilter: dateFilter,
+          ),
+        )
+        .toList();
+    final filtersActive = participantFilter != _all || dateFilter != _all;
+
+    String participantLabel(String id) {
+      for (final profile in registry.profiles) {
+        if (profile.id == id) return '$id · ${profile.name}';
+      }
+      return id;
+    }
+
+    Widget filterDropdown({
+      required Key key,
+      required String label,
+      required String value,
+      required List<DropdownMenuItem<String>> items,
+      required ValueChanged<String> onChanged,
+    }) {
+      return InputDecorator(
+        decoration: InputDecoration(labelText: label, isDense: true),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            key: key,
+            value: value,
+            isDense: true,
+            isExpanded: true,
+            items: items,
+            onChanged: (selected) {
+              if (selected != null) onChanged(selected);
+            },
+          ),
+        ),
+      );
+    }
+
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
@@ -79,8 +193,87 @@ class _RecordingsPageState extends State<RecordingsPage> {
                   ),
             ),
             const SizedBox(height: 16),
+            if (_recordings.isNotEmpty) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: filterDropdown(
+                      key: const Key('recordings-filter-participant'),
+                      label: context.tr('Participant'),
+                      value: participantFilter,
+                      items: [
+                        DropdownMenuItem(
+                          value: _all,
+                          child: Text(context.tr('All participants')),
+                        ),
+                        for (final id in participantIds)
+                          DropdownMenuItem(
+                            value: id,
+                            child: Text(
+                              participantLabel(id),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        if (hasUnassigned)
+                          DropdownMenuItem(
+                            value: _unassigned,
+                            child: Text(context.tr('No participant linked')),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _participantFilter = value),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: filterDropdown(
+                      key: const Key('recordings-filter-date'),
+                      label: context.tr('Date'),
+                      value: dateFilter,
+                      items: [
+                        DropdownMenuItem(
+                          value: _all,
+                          child: Text(context.tr('All dates')),
+                        ),
+                        for (final date in dates)
+                          DropdownMenuItem(value: date, child: Text(date)),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _dateFilter = value),
+                    ),
+                  ),
+                ],
+              ),
+              if (filtersActive)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    context.trFormat(
+                      '{shown} of {total} recordings',
+                      {'shown': filtered.length, 'total': _recordings.length},
+                    ),
+                    key: const Key('recordings-filter-count'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+            ],
             if (_recordings.isEmpty) const LocalRecorderEmptyStateCard(),
-            for (final folder in _recordings)
+            if (_recordings.isNotEmpty && filtered.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                  context.tr('No recordings match the filters'),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            for (final folder in filtered)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: LocalRecorderRecordingFolderCard(

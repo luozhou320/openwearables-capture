@@ -82,6 +82,17 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06 深夜②：dock「实时数据」改「实时」+ 数据页按受试者/日期筛选
+
+用户两条修改：①dock 栏「实时数据」标签太长改「实时」；②数据页要支持按受试者姓名、采集日期等多种条件筛选。
+
+- **dock 标签**：tab 改用新词条 `'Live': '实时'`；Live Data 页面大标题仍用 `'Live Data': '实时数据'`，两者互不影响。
+- **数据页筛选**（`recordings_page.dart`）：标题下新增并排两个下拉——受试者（全部受试者 / 各受试者「P001 · 姓名」/ 未关联受试者）与日期（全部日期 / 各采集日倒序）。可叠加；筛选激活时显示计数行「共 N 段 · 显示 M 段」；无匹配显示空态文案。
+- **解析**：受试者与日期都从文件夹名解析（纯函数 `recordingFolderParticipantId` / `recordingFolderDate`，顶层可单测）——`OpenWearables_Recording_P001-V04-R08_2026-12-06T…` → `P001` + `2026-12-06`；demo 目录（无 id 段）归「未关联受试者」；无时间戳的老目录只在「全部日期」下出现。姓名从受试者注册表（`recorder.participants.profiles`）按 id 查，查不到就只显示 id。
+- **两个实现要点**：①下拉用受控 `DropdownButton`+`InputDecorator` 而非 `DropdownButtonFormField`——后者是 FormField，`initialValue` 只在首建生效，外部重置筛选值时下拉显示不更新；②筛选值指向的录制被删光时下拉不能崩——build 里用 effective 值渲染（失效即当「全部」），存储字段留旧值无害。
+- **测试**：320 项全绿、analyze 0 error/warning（新 info 无）。新增 `test/widgets/recordings_page_filter_test.dart` 5 项（名称解析 3 + 组合筛选交互 2）。
+- **真机验证**：dock 显示「实时」；数据页两个下拉、P001 筛选、日期叠加、未关联、计数行均正常。APK SHA-256 `5b890b5249829e07ddc0a37ea6c533c858792958dcaf5f92c7997dee93c0faaa`。
+
 ### 2026-12-06 深夜：码表 85% 刻度 + 分段计时改时间轴 + 事件标记可维护 + dock 返回钮移除
 
 用户四条优化：①心率码表 mark 85% 位置；②流程分段计时改时间轴样式；③关键事件标记不要写死、可手动添加和维护；④上一轮刚做的 dock 录制返回按钮"多此一举"，去掉。

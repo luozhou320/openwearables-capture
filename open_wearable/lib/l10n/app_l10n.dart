@@ -161,6 +161,7 @@ class AppL10n {
     // Sensor tabs and recorder.
     'Configure': '配置',
     'Live Data': '实时数据',
+    'Live': '实时',
     'Recorder': '录制',
     'Local Recorder': '本地录制',
     'Recording in progress': '正在录制',
@@ -189,6 +190,12 @@ class AppL10n {
     'No recordings yet': '暂无录制文件',
     'Start a recording session to create your first export.':
         '开始一次录制，即可生成首个导出文件。',
+    'All participants': '全部受试者',
+    'No participant linked': '未关联受试者',
+    'All dates': '全部日期',
+    'Date': '日期',
+    'No recordings match the filters': '没有符合筛选条件的录制',
+    '{shown} of {total} recordings': '共 {total} 段 · 显示 {shown} 段',
 
     // Polar heart rate and raw data.
     'Polar H10 · Heart rate': 'Polar H10 · 心率',

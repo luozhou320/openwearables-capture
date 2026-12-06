@@ -113,7 +113,7 @@ class _InstrumentNavBar extends StatelessWidget {
                 key: const Key('capture-shell-tab-livedata'),
                 icon: Icons.show_chart_rounded,
                 selectedIcon: Icons.show_chart_rounded,
-                label: context.tr('Live Data'),
+                label: context.tr('Live'),
                 selected: index == 1,
                 onTap: () => onSelected(1),
               ),
