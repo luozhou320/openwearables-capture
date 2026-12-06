@@ -3,11 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:open_wearable/l10n/app_l10n.dart';
 import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
-import 'package:open_wearable/view_models/wearables_provider.dart';
 import 'package:open_wearable/widgets/capture_shell/capture_home_page.dart';
 import 'package:open_wearable/widgets/capture_shell/live_data_page.dart';
 import 'package:open_wearable/widgets/capture_shell/recordings_page.dart';
-import 'package:open_wearable/widgets/devices/capture_device_pages.dart';
+import 'package:open_wearable/widgets/sensors/local_recorder/recording_session_screen.dart';
 import 'package:open_wearable/widgets/settings/settings_page.dart';
 import 'package:provider/provider.dart';
 
@@ -15,9 +14,10 @@ import 'package:provider/provider.dart';
 /// to Live Data after applying profiles). The shell consumes and clears it.
 final ValueNotifier<int?> captureShellTabRequest = ValueNotifier<int?>(null);
 
-/// Dark-instrument shell: four destinations in a floating capsule plus a
-/// persistent device-connection action, following the DJI Mimo layout where
-/// connection is a first-class citizen outside the tab bar.
+/// Dark-instrument shell: four destinations in a floating capsule. The
+/// trailing slot stays empty while idle — device connection lives on the
+/// Capture wall tiles — and surfaces a pulsing recording-return button only
+/// while a minimized session is live.
 class CaptureShellPage extends StatefulWidget {
   const CaptureShellPage({super.key, this.initialIndex = 0});
 
@@ -76,116 +76,7 @@ class _CaptureShellPageState extends State<CaptureShellPage> {
       bottomNavigationBar: _InstrumentNavBar(
         index: _index,
         onSelected: _selectSection,
-        onConnect: _showConnectSheet,
       ),
-    );
-  }
-
-  void _showConnectSheet() {
-    final recorder = context.read<SensorRecorderProvider>();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: false,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                sheetContext.tr('Manage devices'),
-                style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 16),
-              _SheetEntry(
-                icon: Icons.headphones_outlined,
-                title: 'OpenEarable',
-                subtitle: 'Connect left and right earbuds',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  context.push('/connect-devices');
-                },
-              ),
-              if (recorder.elastechBleInput case final belt?)
-                ListenableBuilder(
-                  listenable: belt,
-                  builder: (context, _) => _SheetEntry(
-                    icon: Icons.air,
-                    title: 'ElasTech',
-                    subtitle: belt.connected ? 'Connected' : 'Not connected',
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      context.push(elastechDevicePath);
-                    },
-                  ),
-                ),
-              ListenableBuilder(
-                listenable: recorder.polarSdk,
-                builder: (context, _) => _SheetEntry(
-                  icon: Icons.monitor_heart_outlined,
-                  title: 'Polar H10',
-                  subtitle: recorder.polarSdk.connected
-                      ? 'Connected'
-                      : 'Not connected',
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    context.push(polarH10DevicePath);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SheetEntry extends StatelessWidget {
-  const _SheetEntry({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon),
-      title: Text(
-        context.tr(title),
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-      ),
-      subtitle: Text(context.tr(subtitle)),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: onTap,
     );
   }
 }
@@ -194,16 +85,15 @@ class _InstrumentNavBar extends StatelessWidget {
   const _InstrumentNavBar({
     required this.index,
     required this.onSelected,
-    required this.onConnect,
   });
 
   final int index;
   final ValueChanged<int> onSelected;
-  final VoidCallback onConnect;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final recorder = context.watch<SensorRecorderProvider>();
     return SafeArea(
       top: false,
       child: Padding(
@@ -256,10 +146,30 @@ class _InstrumentNavBar extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            _ConnectButton(
-              key: const Key('capture-shell-connect'),
-              onTap: onConnect,
+            AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              transitionBuilder: (child, animation) => ScaleTransition(
+                scale: CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutBack,
+                ),
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: recorder.isRecording
+                  ? Padding(
+                      key: const ValueKey('recording-return-slot'),
+                      padding: const EdgeInsets.only(left: 12),
+                      child: _RecordingReturnButton(
+                        key: const Key('capture-shell-recording-return'),
+                        onTap: () =>
+                            resumeRecordingCockpit(context, recorder),
+                      ),
+                    )
+                  : const SizedBox.shrink(
+                      key: ValueKey('recording-return-empty'),
+                    ),
             ),
           ],
         ),
@@ -331,59 +241,82 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// Persistent connection action with an aggregate status dot: grey when no
-/// input is available, green when at least one input is live.
-class _ConnectButton extends StatelessWidget {
-  const _ConnectButton({super.key, required this.onTap});
+/// Dock action shown only while a session is recording: a red pulsing
+/// button that genie-restores the minimized cockpit. Device connection is
+/// handled by the Capture wall tiles, so this slot stays empty when idle.
+class _RecordingReturnButton extends StatefulWidget {
+  const _RecordingReturnButton({super.key, required this.onTap});
 
   final VoidCallback onTap;
 
   @override
+  State<_RecordingReturnButton> createState() =>
+      _RecordingReturnButtonState();
+}
+
+class _RecordingReturnButtonState extends State<_RecordingReturnButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+      _pulse.value = 0;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final recorder = context.watch<SensorRecorderProvider>();
-    final wearables = context.watch<WearablesProvider>();
-    final anyInput = wearables.wearables.isNotEmpty ||
-        recorder.elastechBleInput?.connected == true ||
-        recorder.polarSdk.connected ||
-        recorder.isAudioInputEnabled;
+    const accent = AppTheme.instrumentRecord;
     return Semantics(
       button: true,
-      label: context.tr('Manage devices'),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: colors.surface,
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(Icons.link_rounded, color: colors.onSurface),
-              Positioned(
-                right: 14,
-                top: 14,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: anyInput
-                        ? AppTheme.instrumentReady
-                        : colors.onSurfaceVariant,
-                    border: Border.all(
-                      color: colors.surface,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
+      label: context.tr('Return to recording cockpit'),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedBuilder(
+          animation: _pulse,
+          builder: (context, child) => Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(accent, Colors.white, 0.22)!,
+                  Color.lerp(accent, Colors.black, 0.12)!,
+                ],
               ),
-            ],
+              boxShadow: [
+                BoxShadow(
+                  color: accent.withValues(
+                    alpha: 0.30 + 0.22 * _pulse.value,
+                  ),
+                  blurRadius: 14 + 10 * _pulse.value,
+                  spreadRadius: -1,
+                ),
+              ],
+            ),
+            child: child,
+          ),
+          child: const Icon(
+            Icons.open_in_full_rounded,
+            color: Colors.white,
+            size: 26,
           ),
         ),
       ),

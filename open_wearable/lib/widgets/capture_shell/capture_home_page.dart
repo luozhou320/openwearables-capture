@@ -324,7 +324,7 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
     if (recorder.isRecording) {
       // The session is already running: the big red button reopens the
       // minimized cockpit instead of starting (or stopping) anything.
-      await _resumeCockpit(recorder);
+      await resumeRecordingCockpit(context, recorder);
       return;
     }
     final participant = recorder.participants.selectedProfile;
@@ -357,35 +357,6 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
           recorder,
           captureElasTech: captureElasTech,
         ),
-        onStopRecording: () => _stopRecording(recorder),
-      );
-    } finally {
-      if (mounted) setState(() => _isCountdownOpen = false);
-    }
-  }
-
-  /// Reopens the full-screen cockpit of the running session. No countdown,
-  /// no preparation, no second commit — the recorder already owns the files.
-  Future<void> _resumeCockpit(SensorRecorderProvider recorder) async {
-    final participant = recorder.participants.selectedProfile;
-    final visit = recorder.participants.activeVisit;
-    final participantSummary = participant == null
-        ? null
-        : visit == null
-            ? '${participant.id} · ${participant.name}'
-            : '${participant.id} · ${participant.name} · ${visit.id}';
-    final labelGroupName =
-        context.read<LabelGroupProvider>().selectedLabelGroup?.name;
-    setState(() => _isCountdownOpen = true);
-    try {
-      await showRecordingSessionScreen(
-        context: context,
-        participantSummary: participantSummary,
-        labelGroupName: labelGroupName,
-        isDemo: recorder.isDemoSession,
-        resumeRecording: true,
-        onPrepareRecording: () async {},
-        onCommitRecording: () async {},
         onStopRecording: () => _stopRecording(recorder),
       );
     } finally {
@@ -620,8 +591,10 @@ class _ParticipantBar extends StatelessWidget {
 }
 
 /// The single dominant action of the screen, mirroring the DJI record
-/// button: a large ring that only lights up green when every input is ready.
-class _StartButton extends StatelessWidget {
+/// button: a large gradient ring that lights up green when every input is
+/// ready, glows softly, compresses under the finger, and breathes red while
+/// a session is live.
+class _StartButton extends StatefulWidget {
   const _StartButton({
     required this.enabled,
     required this.recording,
@@ -633,49 +606,179 @@ class _StartButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
+  State<_StartButton> createState() => _StartButtonState();
+}
+
+class _StartButtonState extends State<_StartButton>
+    with SingleTickerProviderStateMixin {
+  bool _pressed = false;
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  );
+
+  bool get _active => widget.enabled || widget.recording;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(covariant _StartButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPulse();
+  }
+
+  void _syncPulse() {
+    final shouldPulse =
+        widget.recording && !MediaQuery.disableAnimationsOf(context);
+    if (shouldPulse && !_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    } else if (!shouldPulse && _pulse.isAnimating) {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final ringColor = recording
+    final accent = widget.recording
         ? AppTheme.instrumentRecord
-        : enabled
-            ? AppTheme.instrumentReady
-            : colors.outlineVariant;
+        : AppTheme.instrumentReady;
     return Semantics(
       button: true,
-      enabled: enabled,
+      enabled: _active,
       label: context.tr(
-        recording ? 'Return to recording cockpit' : 'Start recording',
+        widget.recording ? 'Return to recording cockpit' : 'Start recording',
       ),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: enabled ? onPressed : null,
-        child: Container(
-          width: 108,
-          height: 108,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: ringColor, width: 4),
-          ),
-          child: Center(
-            child: Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: recording
-                    ? AppTheme.instrumentRecord
-                    : enabled
-                        ? AppTheme.instrumentReady
-                        : colors.surfaceContainerHighest,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: _active ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: _active
+            ? (_) {
+                setState(() => _pressed = false);
+                widget.onPressed();
+              }
+            : null,
+        onTapCancel:
+            _active ? () => setState(() => _pressed = false) : null,
+        child: AnimatedScale(
+          scale: _pressed ? 0.94 : 1,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: SizedBox(
+            width: 124,
+            height: 124,
+            child: AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, child) => Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Breathing halo while a session is live: communicates
+                  // "recording in progress" without any text.
+                  if (widget.recording && _pulse.isAnimating)
+                    Transform.scale(
+                      scale: 1 + 0.08 * _pulse.value,
+                      child: Container(
+                        width: 112,
+                        height: 112,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: accent.withValues(
+                              alpha: 0.45 * (1 - _pulse.value) + 0.08,
+                            ),
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  child!,
+                ],
               ),
-              child: Icon(
-                recording
-                    ? Icons.open_in_full_rounded
-                    : Icons.play_arrow_rounded,
-                size: 40,
-                color: enabled || recording
-                    ? Colors.white
-                    : colors.onSurfaceVariant,
+              child: Container(
+                width: 108,
+                height: 108,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: _active
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color.lerp(accent, Colors.white, 0.25)!,
+                            accent,
+                            Color.lerp(accent, Colors.black, 0.22)!,
+                          ],
+                        )
+                      : null,
+                  border: _active
+                      ? null
+                      : Border.all(color: colors.outlineVariant, width: 4),
+                  boxShadow: _active
+                      ? [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.32),
+                            blurRadius: 26,
+                            spreadRadius: -2,
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppTheme.instrumentBackground,
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: _active
+                            ? LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Color.lerp(accent, Colors.white, 0.18)!,
+                                  Color.lerp(accent, Colors.black, 0.12)!,
+                                ],
+                              )
+                            : null,
+                        color: _active
+                            ? null
+                            : colors.surfaceContainerHighest,
+                        boxShadow: _active
+                            ? const [
+                                BoxShadow(
+                                  color: Colors.black38,
+                                  blurRadius: 10,
+                                  offset: Offset(0, 3),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Icon(
+                        widget.recording
+                            ? Icons.open_in_full_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 40,
+                        color: _active ? Colors.white : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

@@ -419,7 +419,8 @@ void main() {
     }
     await gesture.up();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
+    // The resumed route uses a 280 ms genie transition.
+    await tester.pump(const Duration(milliseconds: 350));
     expect(stopCalls, 1);
     expect(find.byKey(const Key('recording-session-screen')), findsNothing);
 

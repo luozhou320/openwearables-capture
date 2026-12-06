@@ -82,6 +82,17 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06 晚：dock 按钮改造（空闲隐藏/录制中变返回键）+ 精灵动画 + 开始按钮美化
+
+用户判断 dock 最右侧连接按钮与采集墙磁贴功能重复，要求：空闲时不显示；收起采集页时出现、可回到采集页，并加 macOS 神奇效果式的收起动画；顺带美化开始按钮。已用 ui-ux-pro-max 检索动效准则（motion-meaning / continuity / exit-faster-than-enter / transform-only / reduced-motion）后实现：
+
+- **dock 尾部插槽**（`capture_shell_page.dart`）：连接按钮和 Manage devices 弹层整体删除（连接入口=采集墙四磁贴+设置页）；改为 `recorder.isRecording` 时才出现的 `_RecordingReturnButton`——红色渐变圆钮+呼吸发光（1300ms repeat-reverse，reduced-motion 时静止），AnimatedSwitcher 220ms 缩放进出。点击走共享入口 `resumeRecordingCockpit(context, recorder)`（模块级 `_cockpitRouteOpen` 防重入，墙按钮与 dock 按钮共用，不会叠两个中控路由）。
+- **精灵动画**（`showRecordingSessionScreen`）：新增 `minimizeSignal`（ValueNotifier）——`_minimize()` 置 true 后 pop，路由 transitionBuilder 切到"向右下角（Alignment(0.9,1)，即 dock 按钮方位）缩放 0.15→1 + 淡入淡出"，curve easeOutCubic / reverseCurve easeInCubic（到达减速、离开加速）；`resumeRecording` 打开时以 genie-in 生长（280ms）；停止/取消置 false 走纯淡入淡出（会话结束不该"缩进 dock"）。`showGeneralDialog` 不支持独立 reverseTransitionDuration，出入同长靠曲线区分。
+- **开始按钮美化**（`_StartButton` 改 StatefulWidget）：激活态=渐变圆环（token 色 lerp 白/黑）+ 渐变内圆 + 柔和外发光 + 内圆投影；按压 0.94 缩放反馈（120ms）；录制中叠呼吸光环（scale 1→1.08 + 透明度衰减），reduced-motion 时不脉动；禁用态保持灰环灰盘。
+- **测试**：309 项全绿、analyze 0/0。capture_shell_test 新增"录制返回钮仅在录制中出现→点开无倒计时的中控→收起后仍在→停止后消失"全链路（新 `_CockpitRecorder` fake）；widget_test 与 shell 测试旧 connect 断言改为"空闲时插槽为空"。注意：resume 路由过渡 280ms，测试 pop 后需 pump ≥350ms。
+- **真机验证（demo 回放）**：空闲 dock 无按钮（胶囊全宽）；绿渐变开始钮+发光；录制中收起→墙红钮与 dock 红钮同时出现（均带呼吸光）；dock 钮点击直接回中控、总时长连续无倒计时；长按停止→淡入淡出回墙、dock 钮消失。demo 目录核对 synthetic_demo 后删除。APK SHA-256 `50bb637e3b4b216ab20f4350aa12075124a42737efe2fe6684e98688354f6ec7`。
+- 附注：本次冷启动 ElasTech 自动回连正常（上一轮未回连未复现），Polar/双耳当时未连上但稍后经开机恢复陆续上线。
+
 ### 2026-12-06 傍晚：中控可收起（后台继续录）+ 停止改长按（去二次确认弹窗）
 
 用户两条修改：①正在采集界面支持页面收起；②停止采集改长按，不再弹窗确认。

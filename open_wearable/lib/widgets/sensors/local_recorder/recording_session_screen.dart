@@ -8,6 +8,7 @@ import 'package:open_wearable/models/capture_device_readiness.dart';
 import 'package:open_wearable/models/polar_heart_rate_stats.dart';
 import 'package:open_wearable/theme/app_theme.dart';
 import 'package:open_wearable/view_models/capture_timer_controller.dart';
+import 'package:open_wearable/view_models/label_group_provider.dart';
 import 'package:open_wearable/view_models/label_provider.dart';
 import 'package:open_wearable/view_models/sensor_recorder_provider_facade.dart';
 import 'package:open_wearable/widgets/sensors/local_recorder/labels/active_label_bar.dart';
@@ -32,14 +33,19 @@ Future<void> showRecordingSessionScreen({
   bool isDemo = false,
   bool resumeRecording = false,
 }) {
+  // Genie signal: true while the route should collapse into / grow out of
+  // the dock's recording-return button (bottom-right); false for a plain
+  // fade (startup, cancel, stop). Minimize/stop flip it before popping.
+  final minimizeToDock = ValueNotifier<bool>(resumeRecording);
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: false,
     barrierLabel: context.tr('Recording session'),
     barrierColor: Colors.transparent,
-    transitionDuration: MediaQuery.disableAnimationsOf(context)
+    transitionDuration: reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 180),
+        : Duration(milliseconds: resumeRecording ? 280 : 180),
     pageBuilder: (dialogContext, _, __) => RecordingSessionScreen(
       onPrepareRecording: onPrepareRecording,
       onCommitRecording: onCommitRecording,
@@ -49,15 +55,85 @@ Future<void> showRecordingSessionScreen({
       labelGroupName: labelGroupName,
       isDemo: isDemo,
       resumeRecording: resumeRecording,
+      minimizeSignal: minimizeToDock,
     ),
     transitionBuilder: (dialogContext, animation, _, child) {
       if (MediaQuery.disableAnimationsOf(dialogContext)) return child;
-      return FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-        child: child,
+      return ValueListenableBuilder<bool>(
+        valueListenable: minimizeToDock,
+        builder: (context, genie, _) {
+          if (!genie) {
+            return FadeTransition(
+              opacity: CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOut,
+              ),
+              child: child,
+            );
+          }
+          // Genie-style: decelerate while arriving, accelerate while
+          // leaving, toward the dock corner. Transform/opacity only.
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.15, end: 1).animate(curved),
+              alignment: const Alignment(0.9, 1),
+              child: child,
+            ),
+          );
+        },
       );
     },
   );
+}
+
+/// Module-level guard so the wall button and the dock button can never open
+/// two cockpit routes on top of each other.
+bool _cockpitRouteOpen = false;
+
+/// Reopens the full-screen cockpit of the already-running session — no
+/// countdown, no preparation, no second commit. Shared by the Capture wall's
+/// red button and the dock's recording-return button.
+Future<void> resumeRecordingCockpit(
+  BuildContext context,
+  SensorRecorderProvider recorder,
+) async {
+  if (_cockpitRouteOpen || !recorder.isRecording || !context.mounted) return;
+  _cockpitRouteOpen = true;
+  final participant = recorder.participants.selectedProfile;
+  final visit = recorder.participants.activeVisit;
+  final participantSummary = participant == null
+      ? null
+      : visit == null
+          ? '${participant.id} · ${participant.name}'
+          : '${participant.id} · ${participant.name} · ${visit.id}';
+  final labelGroupName =
+      context.read<LabelGroupProvider>().selectedLabelGroup?.name;
+  try {
+    await showRecordingSessionScreen(
+      context: context,
+      participantSummary: participantSummary,
+      labelGroupName: labelGroupName,
+      isDemo: recorder.isDemoSession,
+      resumeRecording: true,
+      onPrepareRecording: () async {},
+      onCommitRecording: () async {},
+      onStopRecording: () async {
+        try {
+          await recorder.stopRecording(false);
+        } catch (error) {
+          rethrow;
+        }
+      },
+    );
+  } finally {
+    _cockpitRouteOpen = false;
+  }
 }
 
 class RecordingSessionScreen extends StatefulWidget {
@@ -71,6 +147,7 @@ class RecordingSessionScreen extends StatefulWidget {
     this.labelGroupName,
     this.isDemo = false,
     this.resumeRecording = false,
+    this.minimizeSignal,
   });
 
   final Future<void> Function() onPrepareRecording;
@@ -84,6 +161,10 @@ class RecordingSessionScreen extends StatefulWidget {
   /// Reopens the cockpit of a session that is already recording. Skips the
   /// countdown and never calls prepare/commit again.
   final bool resumeRecording;
+
+  /// Flipped before popping: true = genie into the dock button, false =
+  /// plain fade (stop/cancel). Owned by [showRecordingSessionScreen].
+  final ValueNotifier<bool>? minimizeSignal;
 
   @override
   State<RecordingSessionScreen> createState() => _RecordingSessionScreenState();
@@ -222,9 +303,10 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
 
   /// Folds the cockpit away while the session keeps recording. The recorder
   /// owns the session globally, so popping this route never stops capture;
-  /// the Capture wall reopens the cockpit via `resumeRecording`.
+  /// the Capture wall and the dock button reopen it via `resumeRecording`.
   void _minimize() {
     if (!_recording || _stopping) return;
+    widget.minimizeSignal?.value = true;
     Navigator.of(context).pop();
   }
 
@@ -235,6 +317,8 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
     setState(() => _stopping = true);
     try {
       await widget.onStopRecording();
+      // The session ended — fade out instead of genie-ing into the dock.
+      widget.minimizeSignal?.value = false;
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
