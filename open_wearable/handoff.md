@@ -82,6 +82,15 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06：Asthlete 单版本首次四设备完整录制验证（P001-V04-R08，通过）
+
+在单版本 Asthlete（`.research` 包）上完成一次端到端真实录制：
+
+- **流程**：开机自动重连后四输入全绿（OpenEarable ×2、Polar H10 心率 87 bpm、ElasTech 接收中、呼吸音 DJI USB 开启）→ 开始采集 → 预检+倒计时 → 全屏中控录制 **约 4 分 21 秒** → 二次确认停止 → 自动收尾回墙，四设备仍在线。
+- **产物**（`OpenWearables_Recording_P001-V04-R08_2026-12-06T15-37-11.810245`）：audio wav 59.2 MB（DJI）、polar_ecg 40,370 行 / polar_acc 5.4 MB、research_observations 9,497 行、session.json 36 KB；`state=completed`；双耳 SD `prefix_confirmed=true` 且 `stopped_configuration_confirmed`（**此前左耳 SD stop 5s 超时未出现**）；24 个时钟锚点、双耳各 1 段连接上的对时测量；同步边界字段原样（`hardware_shared_clock=false`）。
+- **采集中健康**：四行全绿——双耳"已确认 SD 正在记录"、ElasTech"正在接收呼吸数据"、Polar"心率与原始数据流正常"。
+- **一个待观察现象**：第一次进预检时双耳 GATT 读取 4 秒超时（OpenEarable 1/2 均"异常"，无法开始），取消后等约 10 秒重进即通过。疑似刚重连后 BLE 尚未完全就绪；预检对瞬时超时没有重试。不阻塞，但正式采集前若频发应考虑预检重试或放宽超时。
+
 ### 2026-12-05 深夜⑦：收敛为单一版本 Asthlete + 品牌换装
 
 - **品牌**：App 更名 **Asthlete**，全套新图标与品牌资产入库（提交 `9dd90b9`，含启动页/设置页/升级页图标、通知小图标、LAN 预览页 branding）。
