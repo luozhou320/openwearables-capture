@@ -17,6 +17,10 @@ import 'package:provider/provider.dart';
 /// Opens the single highest-priority recording route. Preparation starts
 /// immediately; commit remains gated by both the countdown and all-green
 /// hardware readiness. The same route becomes the full-screen live cockpit.
+///
+/// With [resumeRecording] the route reopens straight into the live cockpit
+/// of an already-running session (after the operator minimized it) — no
+/// countdown, no preparation, no commit.
 Future<void> showRecordingSessionScreen({
   required BuildContext context,
   required Future<void> Function() onPrepareRecording,
@@ -26,6 +30,7 @@ Future<void> showRecordingSessionScreen({
   String? participantSummary,
   String? labelGroupName,
   bool isDemo = false,
+  bool resumeRecording = false,
 }) {
   return showGeneralDialog<void>(
     context: context,
@@ -43,6 +48,7 @@ Future<void> showRecordingSessionScreen({
       participantSummary: participantSummary,
       labelGroupName: labelGroupName,
       isDemo: isDemo,
+      resumeRecording: resumeRecording,
     ),
     transitionBuilder: (dialogContext, animation, _, child) {
       if (MediaQuery.disableAnimationsOf(dialogContext)) return child;
@@ -64,6 +70,7 @@ class RecordingSessionScreen extends StatefulWidget {
     this.participantSummary,
     this.labelGroupName,
     this.isDemo = false,
+    this.resumeRecording = false,
   });
 
   final Future<void> Function() onPrepareRecording;
@@ -73,6 +80,10 @@ class RecordingSessionScreen extends StatefulWidget {
   final String? participantSummary;
   final String? labelGroupName;
   final bool isDemo;
+
+  /// Reopens the cockpit of a session that is already recording. Skips the
+  /// countdown and never calls prepare/commit again.
+  final bool resumeRecording;
 
   @override
   State<RecordingSessionScreen> createState() => _RecordingSessionScreenState();
@@ -97,6 +108,15 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.resumeRecording) {
+      // Returning to an already-running session: land directly on the live
+      // cockpit. The recorder owns the session; this route is just a view.
+      _secondsRemaining = 0;
+      _countdownDone = true;
+      _preparationComplete = true;
+      _recording = true;
+      return;
+    }
     _secondsRemaining = math.max(1, widget.totalSeconds);
     HapticFeedback.selectionClick();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -200,34 +220,18 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
     }
   }
 
+  /// Folds the cockpit away while the session keeps recording. The recorder
+  /// owns the session globally, so popping this route never stops capture;
+  /// the Capture wall reopens the cockpit via `resumeRecording`.
+  void _minimize() {
+    if (!_recording || _stopping) return;
+    Navigator.of(context).pop();
+  }
+
+  /// Stops after the hold-to-stop button completed its hold. No confirmation
+  /// dialog: the 1.5 s deliberate hold is the confirmation.
   Future<void> _stopRecording() async {
     if (_stopping) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(dialogContext.tr('Stop recording?')),
-        content: Text(
-          dialogContext.tr(
-            'Stop all inputs and finalize the recording files?',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(dialogContext.tr('Continue recording')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(dialogContext.tr('Stop recording')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
     setState(() => _stopping = true);
     try {
       await widget.onStopRecording();
@@ -245,6 +249,11 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        // The system back gesture minimizes the cockpit instead of leaving
+        // the recording workflow; startup still requires explicit cancel.
+        if (!didPop) _minimize();
+      },
       child: Scaffold(
         key: const Key('recording-session-screen'),
         backgroundColor: AppTheme.instrumentBackground,
@@ -412,6 +421,7 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
                   ? context.tr('Attention required')
                   : context.tr('Inputs active'),
               warning: hasWarning,
+              onMinimize: _stopping ? null : _minimize,
             ),
           ),
         ),
@@ -505,28 +515,10 @@ class _RecordingSessionScreenState extends State<RecordingSessionScreen> {
               constraints: const BoxConstraints(maxWidth: 640),
               child: SizedBox(
                 width: double.infinity,
-                child: FilledButton.icon(
+                child: _HoldToStopButton(
                   key: const Key('fullscreen-stop-recording'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 58),
-                    backgroundColor: colors.error,
-                    foregroundColor: colors.onError,
-                    textStyle: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  onPressed: _stopping ? null : _stopRecording,
-                  icon: _stopping
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.stop_rounded),
-                  label: Text(
-                    context.tr(
-                      _stopping ? 'Finalizing recording…' : 'Stop recording',
-                    ),
-                  ),
+                  stopping: _stopping,
+                  onHoldComplete: _stopRecording,
                 ),
               ),
             ),
@@ -541,6 +533,128 @@ final _secondaryButtonStyle = OutlinedButton.styleFrom(
   minimumSize: const Size(48, 56),
 );
 
+/// Deliberate hold-to-stop control: a 1.5 s continuous press fills the bar
+/// and stops the session — the hold itself is the confirmation, so no
+/// follow-up dialog. Releasing early (or sliding off) resets the fill.
+class _HoldToStopButton extends StatefulWidget {
+  const _HoldToStopButton({
+    super.key,
+    required this.stopping,
+    required this.onHoldComplete,
+  });
+
+  final bool stopping;
+  final VoidCallback onHoldComplete;
+
+  @override
+  State<_HoldToStopButton> createState() => _HoldToStopButtonState();
+}
+
+class _HoldToStopButtonState extends State<_HoldToStopButton>
+    with SingleTickerProviderStateMixin {
+  static const _holdDuration = Duration(milliseconds: 1500);
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: _holdDuration,
+    reverseDuration: const Duration(milliseconds: 150),
+  )..addStatusListener(_onHoldStatus);
+
+  void _onHoldStatus(AnimationStatus status) {
+    // animateTo(0) also ends with status "completed", so the fill level must
+    // confirm a full hold — otherwise releasing early would stop the session.
+    if (status == AnimationStatus.completed && _hold.value >= 1.0) {
+      HapticFeedback.mediumImpact();
+      widget.onHoldComplete();
+    }
+  }
+
+  void _pressDown(TapDownDetails _) {
+    if (widget.stopping) return;
+    _hold.forward();
+  }
+
+  void _pressReleased() {
+    if (widget.stopping || _hold.value >= 1.0) return;
+    // reverse() settles in "dismissed"; animateTo(0) would settle in
+    // "completed" and could masquerade as a finished hold.
+    _hold.reverse();
+  }
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      label: context.tr('Hold to stop recording'),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: widget.stopping ? null : _pressDown,
+        onTapUp: widget.stopping ? null : (_) => _pressReleased(),
+        onTapCancel: widget.stopping ? null : _pressReleased,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            height: 58,
+            child: AnimatedBuilder(
+              animation: _hold,
+              builder: (context, _) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(color: colors.error),
+                  if (_hold.value > 0)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: _hold.value,
+                        child: const ColoredBox(
+                          color: Color(0x33FFFFFF),
+                          child: SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.stopping)
+                          const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        else
+                          Icon(Icons.stop_rounded, color: colors.onError),
+                        const SizedBox(width: 8),
+                        Text(
+                          context.tr(
+                            widget.stopping
+                                ? 'Finalizing recording…'
+                                : 'Hold to stop recording',
+                          ),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.onError,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 ButtonStyle _primaryButtonStyle(BuildContext context) {
   return FilledButton.styleFrom(minimumSize: const Size(48, 56));
 }
@@ -552,6 +666,7 @@ class _SessionHeader extends StatelessWidget {
     this.labelGroupName,
     this.isDemo = false,
     this.onClose,
+    this.onMinimize,
     this.status,
     this.warning = false,
   });
@@ -561,6 +676,7 @@ class _SessionHeader extends StatelessWidget {
   final String? labelGroupName;
   final bool isDemo;
   final VoidCallback? onClose;
+  final VoidCallback? onMinimize;
   final String? status;
   final bool warning;
 
@@ -611,6 +727,14 @@ class _SessionHeader extends StatelessWidget {
                   : CaptureDeviceReadinessState.ready,
               text: status,
             ),
+          ),
+        if (onMinimize case final minimize?)
+          IconButton(
+            key: const Key('cockpit-minimize'),
+            tooltip: context.tr('Minimize — recording continues'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: minimize,
+            icon: const Icon(Icons.expand_more_rounded),
           ),
         if (onClose case final close?)
           IconButton(

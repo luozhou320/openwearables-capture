@@ -149,7 +149,7 @@ void main() {
     recorder.dispose();
   });
 
-  testWidgets('full-screen cockpit supports protocol timer and confirmed stop',
+  testWidgets('full-screen cockpit supports protocol timer and hold-to-stop',
       (tester) async {
     final recorder = _FakeRecorder()
       ..setDevices(const [
@@ -211,7 +211,38 @@ void main() {
 
     await tester.tap(find.byKey(const Key('fullscreen-stop-recording')));
     await tester.pump();
-    await tester.tap(find.text('停止采集').last);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(stopCalls, 0, reason: 'A short tap must never stop the session.');
+    expect(find.byKey(const Key('recording-session-screen')), findsOneWidget);
+
+    // Holding briefly and releasing early must not stop either (regression:
+    // animateTo(0) used to finish with status "completed" and fired a stop).
+    // Small pump steps keep both forward and reverse animations advancing;
+    // one big pump would only anchor the animation start frame.
+    final earlyRelease = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('fullscreen-stop-recording'))),
+    );
+    for (var i = 0; i < 9; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await earlyRelease.up();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(stopCalls, 0, reason: 'Releasing before 1.5 s must not stop.');
+    expect(find.byKey(const Key('recording-session-screen')), findsOneWidget);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('fullscreen-stop-recording'))),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(stopCalls, 0, reason: 'Half a second of holding must not stop.');
+    for (var i = 0; i < 20 && stopCalls == 0; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(stopCalls, 1);
@@ -329,6 +360,72 @@ void main() {
     timer.dispose();
     recorder.dispose();
   });
+
+  testWidgets('cockpit minimizes and resumes without touching the session',
+      (tester) async {
+    final recorder = _FakeRecorder()..setDevices(_allReadyDevices);
+    final timer = CaptureTimerController()..bindRecorder(recorder);
+    var prepareCalls = 0;
+    var commitCalls = 0;
+    var stopCalls = 0;
+    await tester.pumpWidget(
+      _wrap(
+        recorder: recorder,
+        timer: timer,
+        onPrepare: () async => prepareCalls += 1,
+        onCommit: () async {
+          commitCalls += 1;
+          recorder.setRecording(true);
+        },
+        onStop: () async {
+          stopCalls += 1;
+          recorder.setRecording(false);
+        },
+      ),
+    );
+    await tester.tap(find.text('开始录制'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('session-start-now')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('正在录制'), findsOneWidget);
+    expect(prepareCalls, 1);
+    expect(commitCalls, 1);
+
+    // Minimize: the route closes, the session keeps recording.
+    await tester.tap(find.byKey(const Key('cockpit-minimize')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('recording-session-screen')), findsNothing);
+    expect(recorder.isRecording, isTrue);
+    expect(stopCalls, 0);
+
+    // Reopening resumes the live cockpit directly: no countdown, no new
+    // preparation or commit.
+    await tester.tap(find.text('开始录制'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('正在录制'), findsOneWidget);
+    expect(prepareCalls, 1);
+    expect(commitCalls, 1);
+    expect(find.byKey(const Key('fullscreen-stop-recording')), findsOneWidget);
+
+    // A long hold still stops the resumed session.
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('fullscreen-stop-recording'))),
+    );
+    for (var i = 0; i < 20 && stopCalls == 0; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(stopCalls, 1);
+    expect(find.byKey(const Key('recording-session-screen')), findsNothing);
+
+    timer.dispose();
+    recorder.dispose();
+  });
 }
 
 List<CaptureDeviceReadiness> get _allReadyDevices => const [
@@ -406,6 +503,7 @@ Widget _wrap({
                     context: context,
                     isDemo: true,
                     participantSummary: 'P001 · Demo',
+                    resumeRecording: recorder.isRecording,
                     onPrepareRecording: onPrepare,
                     onCommitRecording: onCommit,
                     onStopRecording: onStop ?? () async {},

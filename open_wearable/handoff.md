@@ -82,6 +82,17 @@
 - **真机验证（无线 adb，息屏黑截图期间靠 uiautomator dump 确认）**：墙磁贴 `Breath sound · On · USB-Audio - Wireless Mic Rx`；Breath sound 页文案/卡片/Apply 正常，弹层内 DJI 源已选中；Connect Devices 页 Connected 区出现 Sensor settings 卡；OpenEarable sensor settings 页显示合并对一行+六个传感器行+Apply；缺项提示随双耳连上从 `Missing: OpenEarable ×2 · ElasTech · Polar H10` 变为 `Missing: ElasTech · Polar H10`；连接弹层只剩 OpenEarable/ElasTech/Polar 三项。APK SHA-256 `ff8acc8a98155be554b5953f7bd193217780945733b21a8d13ebd0441b9c1ce1`，已装并存包。
 - **未验证项**：录制页双耳行名回退后的实际显示（需下次真实录制时顺便看）；Apply 后跳 Live Data 的跳转（未改用户设备配置，跳过）。
 
+### 2026-12-06 傍晚：中控可收起（后台继续录）+ 停止改长按（去二次确认弹窗）
+
+用户两条修改：①正在采集界面支持页面收起；②停止采集改长按，不再弹窗确认。
+
+- **收起/返回**：中控头部新增"∨"收起按钮（key `cockpit-minimize`）与系统返回手势都走 `_minimize()`——直接 pop 路由，**录制由全局 recorder 持有、不受影响**；采集墙大圆钮在录制中变为红色展开图标（`open_in_full`），下方文案"录制进行中 · 点击返回控制台"，点击经 `_resumeCockpit()` 以新参数 `resumeRecording: true` 重开中控——**无倒计时、不再 prepare/commit**，总时长连续。预备阶段（倒计时/预检）不可收起，行为不变。
+- **长按停止**：新 `_HoldToStopButton`——**持续按住 1.5 秒**，按钮内白色填充条从左到右走满才触发停止，松手/滑出即回退，完成时有震动反馈；确认弹窗整段删除。文案"长按停止采集 / Hold to stop recording"。
+- **Flutter 陷阱（测试抓出，务必记住）**：`AnimationController.animateTo(0)` 的完成状态是 **completed 而非 dismissed**——最初松手回退用 animateTo(0)，结果短按也触发停止；已改为 `reverse()`（回退到 dismissed）+ completed 回调里再校验 `_hold.value >= 1.0` 双保险。另一个测试基建点：fake async 里单次大 pump 只被动画当作起始帧，长按测试要用 100ms 小步循环推进，否则 forward/reverse 时间对不上。
+- **测试**：309 项全绿、analyze 0 error/warning。hold-to-stop 用例覆盖"短按不停 / 按 900ms 松手不停 / 持续按住才停"；新增"收起→会话仍在录→重进不重复 prepare/commit→重进后长按可停"全链路。
+- **真机验证（demo 回放）**：短点停止按钮无反应（录制继续）→ 收起回墙（红钮+返回提示）→ 点红钮秒回中控、时长连续 → 同点 swipe 模拟 2 秒长按→无弹窗直接收尾回墙。demo 目录核对 `synthetic_demo` 后删除。APK SHA-256 `1c3a02c28cef7d15ac9127f6166584a73da5d515663f5e0e6fa054f0685281f6`。
+- **待观察**：ElasTech 连续两次冷启动未自动回连（磁贴"--"），其余三台正常；下次用腰带前先手动连并留意是否腰带休眠/电量问题。
+
 ### 2026-12-06 下午：采集中控台改造——心率码表统一、手动流程计时、关键事件打标
 
 应用户要求改造录制中控（`recording_session_screen.dart`）：心率码表与 Live Data 页保持一致；分段计时改为**两个手动计时器**（用户没看懂旧的自动分段逻辑）；新增关键事件一键打标。

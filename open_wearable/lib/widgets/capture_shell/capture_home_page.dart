@@ -267,7 +267,7 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
           const SizedBox(height: 24),
           Center(
             child: _StartButton(
-              enabled: canStart,
+              enabled: canStart || recorder.isRecording,
               recording: recorder.isRecording,
               onPressed: () => _openStartCountdown(recorder),
             ),
@@ -276,7 +276,7 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
           Center(
             child: Text(
               recorder.isRecording
-                  ? context.tr('Recording in progress')
+                  ? context.tr('Recording in progress · tap to return')
                   : canStart
                       ? context.tr('All inputs ready')
                       : _gateHint(
@@ -320,7 +320,11 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
   }
 
   Future<void> _openStartCountdown(SensorRecorderProvider recorder) async {
-    if (_isStartingRecording || _isCountdownOpen || recorder.isRecording) {
+    if (_isStartingRecording || _isCountdownOpen) return;
+    if (recorder.isRecording) {
+      // The session is already running: the big red button reopens the
+      // minimized cockpit instead of starting (or stopping) anything.
+      await _resumeCockpit(recorder);
       return;
     }
     final participant = recorder.participants.selectedProfile;
@@ -353,6 +357,35 @@ class _CaptureHomePageState extends State<CaptureHomePage> {
           recorder,
           captureElasTech: captureElasTech,
         ),
+        onStopRecording: () => _stopRecording(recorder),
+      );
+    } finally {
+      if (mounted) setState(() => _isCountdownOpen = false);
+    }
+  }
+
+  /// Reopens the full-screen cockpit of the running session. No countdown,
+  /// no preparation, no second commit — the recorder already owns the files.
+  Future<void> _resumeCockpit(SensorRecorderProvider recorder) async {
+    final participant = recorder.participants.selectedProfile;
+    final visit = recorder.participants.activeVisit;
+    final participantSummary = participant == null
+        ? null
+        : visit == null
+            ? '${participant.id} · ${participant.name}'
+            : '${participant.id} · ${participant.name} · ${visit.id}';
+    final labelGroupName =
+        context.read<LabelGroupProvider>().selectedLabelGroup?.name;
+    setState(() => _isCountdownOpen = true);
+    try {
+      await showRecordingSessionScreen(
+        context: context,
+        participantSummary: participantSummary,
+        labelGroupName: labelGroupName,
+        isDemo: recorder.isDemoSession,
+        resumeRecording: true,
+        onPrepareRecording: () async {},
+        onCommitRecording: () async {},
         onStopRecording: () => _stopRecording(recorder),
       );
     } finally {
@@ -610,7 +643,9 @@ class _StartButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: context.tr('Start recording'),
+      label: context.tr(
+        recording ? 'Return to recording cockpit' : 'Start recording',
+      ),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: enabled ? onPressed : null,
@@ -634,7 +669,9 @@ class _StartButton extends StatelessWidget {
                         : colors.surfaceContainerHighest,
               ),
               child: Icon(
-                recording ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                recording
+                    ? Icons.open_in_full_rounded
+                    : Icons.play_arrow_rounded,
                 size: 40,
                 color: enabled || recording
                     ? Colors.white
